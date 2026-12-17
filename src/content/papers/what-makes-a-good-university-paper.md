@@ -41,8 +41,8 @@ A good university paper takes a risk and shows its work. Clarity, structure and 
 <ol class="references">
 <li id="booth">Booth, W. C., Colomb, G. G., & Williams, J. M. (2008). <em>The Craft of Research</em> (3rd ed.). University of Chicago Press. <a href="https://doi.org/10.7208/chicago/9780226062648.001.0001">Publisher</a></li>
 <li id="graff">Graff, G., & Birkenstein, C. (2006). <em>They Say / I Say: The Moves That Matter in Academic Writing</em>. W. W. Norton.</li>
-<li id="lea">Lea, M. R., & Street, B. V. (1998). Student writing in higher education: An academic literacies approach. <em>Studies in Higher Education, 23</em>(2), 157–172. <a href="/papers/read/?id=doi:10.1080/03075079812331380364">Open</a></li>
-<li id="sommers">Sommers, N. (1980). Revision strategies of student writers and experienced adult writers. <em>College Composition and Communication, 31</em>(4), 378–388. <a href="/papers/read/?id=doi:10.2307/356588">Open</a></li>
+<li id="lea">Lea, M. R., & Street, B. V. (1998). Student writing in higher education: An academic literacies approach. <em>Studies in Higher Education, 23</em>(2), 157–172. <a href="read/?id=doi:10.1080/03075079812331380364">Open</a></li>
+<li id="sommers">Sommers, N. (1980). Revision strategies of student writers and experienced adult writers. <em>College Composition and Communication, 31</em>(4), 378–388. <a href="read/?id=doi:10.2307/356588">Open</a></li>
 <li id="swales">Swales, J. M. (1990). <em>Genre Analysis: English in Academic and Research Settings</em>. Cambridge University Press.</li>
 <li id="toulmin">Toulmin, S. E. (1958). <em>The Uses of Argument</em>. Cambridge University Press. <a href="https://doi.org/10.1017/cbo9780511840005">2003 edition</a></li>
 </ol>

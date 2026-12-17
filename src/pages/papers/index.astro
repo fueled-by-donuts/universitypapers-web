@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import Papers from "../../layouts/Papers.astro";
 
+const base = import.meta.env.BASE_URL;
 const mine = (await getCollection("papers")).sort(
   (a, b) => a.data.order - b.data.order
 );
@@ -45,7 +46,7 @@ const classics = [
   title="University Papers: search and read the world's research"
   description="Search almost 300 million academic papers and theses, and read the open ones in a clean, typeset page."
 >
-  <form class="search" role="search" id="search" action="/papers/">
+  <form class="search" role="search" id="search" action={`${base}papers/`}>
     <label for="q"><h1>Find a paper</h1></label>
     <div class="field">
       <input
@@ -170,6 +171,7 @@ const classics = [
   </footer>
 
   <script>
+      const BASE = import.meta.env.BASE_URL;
     import {
       search,
       years,
@@ -213,7 +215,7 @@ const classics = [
         if (s[k]) u.set(k, "1");
       for (const k of ["from", "to"] as const) if (s[k]) u.set(k, String(s[k]));
       if (s.page > 1) u.set("page", String(s.page));
-      return "/papers/?" + u;
+      return BASE + "papers/?" + u;
     }
     function el(tag: string, cls: string, text: string) {
       const e = document.createElement(tag);
@@ -226,7 +228,7 @@ const classics = [
       const li = document.createElement("li");
       const a = document.createElement("a");
       a.className = "entry";
-      a.href = "/papers/read/?id=" + encodeURIComponent(p.id);
+      a.href = BASE + "papers/read/?id=" + encodeURIComponent(p.id);
       const title = el("h3", "", p.title);
       title.setAttribute("dir", "auto");
       a.append(title);
@@ -326,7 +328,7 @@ const classics = [
       );
       if (doi) {
         location.replace(
-          "/papers/read/?id=" + encodeURIComponent("doi:" + doi[1])
+          BASE + "papers/read/?id=" + encodeURIComponent("doi:" + doi[1])
         );
         return;
       }
@@ -407,7 +409,7 @@ const classics = [
       const u = new URL(a.href);
       if (
         u.origin === location.origin &&
-        u.pathname === "/papers/" &&
+        u.pathname === BASE + "papers/" &&
         !u.hash
       ) {
         e.preventDefault();

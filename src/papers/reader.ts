@@ -171,7 +171,7 @@ function shelf(title: string, papers: Paper[]): HTMLElement | null {
   const list = el("ul", "shelf");
   for (const p of papers) {
     const a = el("a", "", p.title);
-    a.href = "/papers/read/?id=" + p.id;
+    a.href = BASE + "papers/read/?id=" + p.id;
     list.append(
       el(
         "li",
@@ -183,6 +183,8 @@ function shelf(title: string, papers: Paper[]): HTMLElement | null {
   }
   return el("section", "more", el("h2", "", title), list);
 }
+
+const BASE = import.meta.env.BASE_URL;
 
 export async function open() {
   const sheet = document.querySelector<HTMLElement>(".sheet")!;
@@ -200,7 +202,7 @@ export async function open() {
     return fail(
       "No paper here",
       "This link doesn't name a paper.",
-      out("/papers/", "Search for one")
+      out(BASE + "papers/", "Search for one")
     );
 
   let p: Paper;
@@ -212,7 +214,7 @@ export async function open() {
       "It may not be in the index, or the service may be busy.",
       doi
         ? out("https://doi.org/" + doi, "Try the publisher's page")
-        : out("/papers/", "Search for another")
+        : out(BASE + "papers/", "Search for another")
     );
   }
   document.title = `${p.title} · Papers`;
