@@ -107,7 +107,7 @@ const classics = [
     </p>
     <p class="starts">
       <span class="mono">Try</span>
-      {starts.map((s) => <a href={`/papers/?q=${encodeURIComponent(s)}`}>{s}</a>)}
+      {starts.map((s) => <a href={`${base}papers/?q=${encodeURIComponent(s)}`}>{s}</a>)}
     </p>
 
     <section>
@@ -116,7 +116,7 @@ const classics = [
         {
           classics.map((p) => (
             <li>
-              <a class="entry" href={`/papers/read/?id=${p.id}`}>
+              <a class="entry" href={`${base}papers/read/?id=${p.id}`}>
                 <>
                   <h3>{p.title}</h3>
                   <p class="meta">{p.by}</p>
@@ -135,7 +135,7 @@ const classics = [
         {
           mine.map((p) => (
             <li>
-              <a class="entry" href={`/papers/${p.id}/`}>
+              <a class="entry" href={`${base}papers/${p.id}/`}>
                 <>
                   <h3>{p.data.title}</h3>
                   <p class="meta">
