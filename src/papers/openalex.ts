@@ -68,7 +68,11 @@ async function get(path: string): Promise<any> {
   } catch {
     /* storage is blocked or full: go to the network */
   }
-  const res = await (early.take(path) ?? fetch(API + path));
+  // A head script may have started this exact request already; take it, once.
+  const started: Map<string, Promise<Response>> | undefined = (window as any).__papersStarted;
+  const head = started?.get(path);
+  started?.delete(path);
+  const res = await (early.take(path) ?? head ?? fetch(API + path));
   if (res.status === 429) throw new LimitError();
   if (!res.ok) throw new Error(`OpenAlex answered ${res.status}`);
   const data = await res.json();

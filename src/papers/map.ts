@@ -60,11 +60,38 @@ function slotsFor(papers: MapPaper[]) {
 }
 const slotOf = (p: MapPaper) => slots.get(p.group) ?? SLOTS;
 
+/** The references several results have in common: the field's shared ground. */
+function sharedRefs(results: MapPaper[]): string[] {
+  const inResults = new Set(results.map((p) => p.id));
+  const count = new Map<string, number>();
+  for (const p of results)
+    for (const r of new Set(p.refs)) if (!inResults.has(r)) count.set(r, (count.get(r) ?? 0) + 1);
+  return [...count]
+    .filter(([, c]) => c >= SHARED)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_SHARED)
+    .map(([id]) => id);
+}
+
+/**
+ * Fetch a search's map data ahead of a visit, for the search page to call when the pointer heads
+ * for "Map view". Both answers land in the session cache, so the map draws without waiting.
+ */
+const warmed = new Set<string>();
+export function prefetchMap(s: Query) {
+  const key = JSON.stringify({ ...s, sort: "", page: 1 });
+  if (warmed.has(key)) return;
+  warmed.add(key);
+  mapSearch(s, RESULTS)
+    .then((r) => mapWorks(sharedRefs(r)))
+    .catch(() => warmed.delete(key));
+}
+
 export async function open() {
   const s = readQuery(location.search);
   const status = $("#m-status");
   const list = $<HTMLAnchorElement>("#m-list");
-  list.href = "/papers/" + location.search;
+  list.href = import.meta.env.BASE_URL + "papers/" + location.search;
   if (!s.q) {
     status.textContent = "Search for something first, then open its map.";
     return;
@@ -91,18 +118,9 @@ export async function open() {
   mark("drawn");
   status.textContent = `${results.length} results. Finding the papers they share…`;
 
-  // The references several results have in common: the field's shared ground.
-  const count = new Map<string, number>();
-  for (const p of results)
-    for (const r of new Set(p.refs)) if (!inResults.has(r)) count.set(r, (count.get(r) ?? 0) + 1);
-  const shared = [...count]
-    .filter(([, c]) => c >= SHARED)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_SHARED)
-    .map(([id]) => id);
   let extra: MapPaper[] = [];
   try {
-    extra = await mapWorks(shared);
+    extra = await mapWorks(sharedRefs(results));
   } catch {
     /* the map of the results alone still stands */
   }
@@ -122,6 +140,7 @@ export async function open() {
 interface View {
   pos: Map<string, [number, number]>;
   vb: { x: number; y: number; w: number; h: number };
+  home: { x: number; y: number; w: number; h: number };
   edges: number;
 }
 
@@ -191,9 +210,9 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     const a = svg(
       "a",
       {
-        href: "/papers/read/?id=" + p.id,
+        href: import.meta.env.BASE_URL + "papers/read/?id=" + p.id,
         class: `m-node s${nodes[i].group}${inResults.has(p.id) ? "" : " m-shared"}${named.has(i) ? " m-named" : ""}`,
-        transform: `translate(${L.x[i].toFixed(1)},${L.y[i].toFixed(1)})`,
+        style: `transform:translate(${(before?.pos.get(p.id)?.[0] ?? L.x[i]).toFixed(1)}px,${(before?.pos.get(p.id)?.[1] ?? L.y[i]).toFixed(1)}px)`,
         "aria-label": `${p.title}. ${label}. Cited ${p.cited.toLocaleString("en")} times.`,
       },
       svg("title", {}, `${p.title}\n${label} · cited ${p.cited.toLocaleString("en")} times`),
@@ -201,12 +220,27 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
       svg("circle", { r: r.toFixed(1), class: "m-dot" }),
       svg("text", { y: (r + 12).toFixed(1), "text-anchor": "middle", class: "m-label" }, label)
     );
+    if (before && !before.pos.has(p.id)) a.classList.add("m-new");
     nodeG.append(a);
     return a;
   });
+  if (before) {
+    // Existing papers glide from where they were; links and outlines fade in once they've landed.
+    hullG.classList.add("m-fade");
+    edgeG.classList.add("m-fade");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        nodeEls.forEach((el, i) => {
+          el.classList.add("m-move");
+          el.style.transform = `translate(${L.x[i].toFixed(1)}px,${L.y[i].toFixed(1)}px)`;
+        })
+      )
+    );
+  }
 
   const stage = $<SVGSVGElement>("#m-svg");
-  const vb = before?.vb && sameBox(before.vb, L.box) ? before.vb : { ...L.box };
+  // Keep the reader's zoom if they've moved; otherwise frame the whole map.
+  const vb = before && !sameBox(before.vb, before.home) ? before.vb : { ...L.box };
   stage.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
   stage.replaceChildren(
     svg(
@@ -244,11 +278,11 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
   });
 
   panZoom(stage, vb, L.box);
-  return { pos: new Map(papers.map((p, i) => [p.id, [L.x[i], L.y[i]]])), vb, edges: edges.length };
+  return { pos: new Map(papers.map((p, i) => [p.id, [L.x[i], L.y[i]]])), vb, home: { ...L.box }, edges: edges.length };
 }
 
-function sameBox(a: { w: number; h: number }, b: { w: number; h: number }) {
-  return Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
+function sameBox(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
+  return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
 }
 
 function legend(groupOf: number[], hover: (g: number | null) => void) {

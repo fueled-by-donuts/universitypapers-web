@@ -181,7 +181,7 @@ function prefetch() {
   let timer = 0;
   const target = (e: Event) =>
     (e.target as Element | null)?.closest?.<Element>(
-      'a[href^="/papers/read/?id=W"]'
+      'a[href*="papers/read/?id=W"]'
     );
   const start = (e: Event) => {
     const a = target(e);
@@ -252,7 +252,7 @@ function linkReferences(list: HTMLElement, refs: Paper[]) {
   for (const a of list.querySelectorAll<HTMLAnchorElement>("a.ref-open")) {
     const doi = new URL(a.href).searchParams.get("id")?.replace(/^doi:/, "");
     const w = doi && byDoi.get(doi.toLowerCase());
-    if (w) a.href = "/papers/read/?id=" + w;
+    if (w) a.href = BASE + "papers/read/?id=" + w;
   }
 }
 

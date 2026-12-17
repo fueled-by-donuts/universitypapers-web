@@ -37,7 +37,7 @@ function svg<K extends keyof SVGElementTagNameMap>(
   return e;
 }
 
-const href = (id: string) => "/papers/read/?id=" + id;
+const href = (id: string) => import.meta.env.BASE_URL + "papers/read/?id=" + id;
 const who = (p: Paper) =>
   [p.authors[0]?.name.split(" ").pop(), p.year].filter(Boolean).join(" ");
 

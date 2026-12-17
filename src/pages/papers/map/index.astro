@@ -1,5 +1,6 @@
 ---
 import Papers from "../../../layouts/Papers.astro";
+import early from "../../../papers/map-early.js?raw";
 ---
 
 <Papers
@@ -8,12 +9,13 @@ import Papers from "../../../layouts/Papers.astro";
   title="Map · Papers"
   description="A search's papers and the papers they share, grouped by field, with every citation between them."
 >
+  <script is:inline slot="head" set:html={early} />
   <section class="map">
     <header class="m-head">
       <p class="mono">Map of</p>
       <h1 id="m-title">Your search</h1>
       <p id="m-status" role="status"></p>
-      <a id="m-list" class="m-switch" href="/papers/">List view</a>
+      <a id="m-list" class="m-switch" href={`${import.meta.env.BASE_URL}papers/`}>List view</a>
     </header>
     <svg id="m-svg" role="group" aria-label="Map of the papers and the citations between them"></svg>
     <ul id="m-legend" class="m-legend" aria-label="Fields"></ul>
