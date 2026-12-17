@@ -9,6 +9,9 @@
   --sheet: #ffffff;
   --ink: #1c1c1a;
   --soft: #5e5c57;
+  --body: #2e2d2a; /* running text a step softer than ink */
+  --hint: #8a877f; /* placeholders */
+  --alert: #b3261e; /* retraction notices */
   --line: #cfccc4;
   --accent: #b83a0b; /* orange dark enough for text on light grounds */
   --frame: #1c1c1a;
@@ -21,12 +24,14 @@
 [data-mode="read"][data-light="night"] {
   --ground: #121211; --panel: #1f1f1d; --sheet: #1a1a18; --ink: #e6e3dc;
   --soft: #a29e95; --line: #3a3935; --accent: #ff7a45; --frame: #3a3935;
+  --body: #d2cec5; --hint: #a29e95; --alert: #ff8d7a;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   [data-light="auto"] {
     --ground: #121211; --panel: #1f1f1d; --sheet: #1a1a18; --ink: #e6e3dc;
     --soft: #a29e95; --line: #3a3935; --accent: #ff7a45; --frame: #3a3935;
+    --body: #d2cec5; --hint: #a29e95; --alert: #ff8d7a;
     color-scheme: dark;
   }
 }
@@ -100,8 +105,9 @@ main:focus { outline: none; }
   font: 500 clamp(1.15rem, 2.2vw, 1.45rem)/1.2 var(--ui);
   outline: none;
   appearance: none;
+  text-overflow: ellipsis;
 }
-.field input::placeholder { color: #8a877f; opacity: 1; }
+.field input::placeholder { color: var(--hint); opacity: 1; }
 .field button {
   background: var(--orange);
   border: 0;
@@ -130,10 +136,11 @@ main:focus { outline: none; }
   padding: 6px 8px; appearance: textfield; font: inherit;
 }
 .options input::-webkit-inner-spin-button { display: none; }
+.options input::placeholder { color: var(--hint); opacity: 1; }
 .options select { background: var(--sheet); border: 1px solid var(--ink); border-radius: 0; padding: 6px 8px; font: inherit; }
 .options .range { display: inline-flex; align-items: center; gap: 6px; }
 .options .sort { margin-left: auto; }
-.lede { max-width: 36em; margin-top: 28px; font-size: 1.15rem; line-height: 1.55; font-weight: 500; color: #2e2d2a; text-wrap: pretty; }
+.lede { max-width: 36em; margin-top: 28px; font-size: 1.15rem; line-height: 1.55; font-weight: 500; color: var(--body); text-wrap: pretty; }
 .starts { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .starts .mono { margin-right: 4px; color: var(--soft); }
 .starts a {
@@ -153,10 +160,10 @@ main:focus { outline: none; }
 .entry h3 { font: 700 clamp(1.15rem, 2vw, 1.35rem)/1.25 var(--ui); letter-spacing: -0.015em; text-wrap: pretty; max-width: 40em; }
 .entry:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--orange); }
 .entry .meta { font: 400 12px/1.4 var(--mono); text-transform: uppercase; color: var(--soft); margin-top: 8px; }
-.entry .why { font-size: 1rem; line-height: 1.5; color: #2e2d2a; margin-top: 8px; max-width: 46em; }
+.entry .why { font-size: 1rem; line-height: 1.5; color: var(--body); margin-top: 8px; max-width: 46em; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font: 400 12px/1.4 var(--mono); text-transform: uppercase; color: var(--soft); }
 .facts .here { color: var(--ink); background: var(--orange); padding: 1px 6px; font-weight: 500; }
-.retracted { color: #b3261e; font-weight: 700; }
+.retracted { color: var(--alert); font-weight: 700; }
 #status { margin: 28px 0 0; font: 400 13px/1.5 var(--mono); text-transform: uppercase; color: var(--soft); max-width: 60em; }
 #years { margin: 20px 0 12px; }
 .bars { display: flex; align-items: flex-end; height: 84px; }
@@ -223,8 +230,7 @@ footer { margin-top: 80px; padding-top: 16px; border-top: 1px solid var(--line);
 .front h1 { font: 800 clamp(2rem, 4.4vw, 3rem)/1.04 var(--ui); letter-spacing: -0.035em; text-wrap: balance; }
 .front .authors { margin-top: 22px; font-size: 1.1rem; line-height: 1.35; font-weight: 600; }
 .front .places, .front .source { margin-top: 6px; font: 400 12px/1.5 var(--mono); text-transform: uppercase; color: var(--soft); }
-.front .retracted { color: #b3261e; margin-bottom: 20px; }
-[data-light="night"] .front .retracted { color: #ff8d7a; }
+.front .retracted { margin-bottom: 20px; }
 .loading { margin-top: 32px; font: 400 13px/1.5 var(--mono); text-transform: uppercase; color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 26px; }
 .actions a, .actions button {
