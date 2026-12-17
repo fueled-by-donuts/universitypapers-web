@@ -27,7 +27,7 @@
   } catch {
     /* storage blocked: fetch anyway */
   }
-  const r = fetch("https://api.openalex.org" + path);
+  const r = fetch((window.papersEarly?.API ?? "https://api.openalex.org") + path);
   r.catch(() => {});
   (window.__papersStarted ??= new Map()).set(path, r);
 })();

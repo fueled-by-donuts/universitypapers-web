@@ -3,9 +3,13 @@
   "name": "universitypapers-site",
   "account_id": "a359d76b5272b3736604d8298f0f9610",
   "compatibility_date": "2026-11-01",
-  // Static site only: `npm run build` writes ./dist, served at the edge.
+  // `npm run build` writes ./dist, served at the edge. The Worker runs first only for /oa/*,
+  // the cached OpenAlex proxy; every other path is a static asset.
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/oa/*"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
