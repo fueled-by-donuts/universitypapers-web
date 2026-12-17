@@ -164,7 +164,49 @@ function actions(p: Paper, readable: boolean): HTMLElement {
     }, 1800);
   });
   row.append(copy);
+  const graph = el("a", "", "Connections ↓");
+  graph.href = "#connections";
+  row.append(graph);
   return row;
+}
+
+/**
+ * Pointing at a link to another paper for a moment fetches that paper and its most-cited citers
+ * into the session cache, so the hop opens from cache. References wait for the paper's record,
+ * so they are left to the page itself; that keeps a hover to two requests.
+ */
+function prefetch() {
+  if ((navigator as any).connection?.saveData) return;
+  const done = new Set<string>();
+  let timer = 0;
+  const target = (e: Event) =>
+    (e.target as Element | null)?.closest?.<Element>(
+      'a[href^="/papers/read/?id=W"]'
+    );
+  const start = (e: Event) => {
+    const a = target(e);
+    if (!a) return;
+    const id = new URL(a.getAttribute("href")!, location.href).searchParams.get("id")!;
+    if (done.has(id) || id === new URLSearchParams(location.search).get("id"))
+      return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      done.add(id);
+      paper(id).catch(() => {});
+      citing(id).catch(() => {});
+    }, 90);
+  };
+  const stop = (e: Event) => {
+    if (target(e)) clearTimeout(timer);
+  };
+  document.addEventListener("pointerover", start);
+  // Keyboard focus only: a click focuses the link too, and that hop is already under way.
+  document.addEventListener("focusin", (e) => {
+    if ((e.target as Element).matches?.(":focus-visible")) start(e);
+  });
+  document.addEventListener("pointerout", stop);
+  // A click inside the delay is a navigation already; a prefetch then would only double the request.
+  document.addEventListener("pointerdown", () => clearTimeout(timer));
 }
 
 /** Surname of the first author, for ordering a reference list the way a bibliography is. */
@@ -235,6 +277,7 @@ export async function open() {
       out(BASE + "papers/", "Search for one")
     );
 
+  prefetch();
   // The neighbours start with the paper, not after it: citing papers need only the ID,
   // the reference list only the paper's record, and neither waits on the full text.
   const pending = paper(id);
