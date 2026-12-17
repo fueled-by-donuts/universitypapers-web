@@ -7,9 +7,14 @@ import { layout } from "./layout";
  */
 const NS = "http://www.w3.org/2000/svg";
 const RESULTS = 50;
-/** A reference has to be cited by this many results to join the map. */
+/** A reference has to be cited by this many results to join the map... */
 const SHARED = 2;
 const MAX_SHARED = 40;
+/** ...unless fewer than this many are: then references cited once fill in, most-cited first. */
+const MIN_SHARED = 15;
+/** A field smaller than this joins "Other"; one bigger than this share of the map splits by topic. */
+const MIN_GROUP = 3;
+const SPLIT_SHARE = 0.45;
 /** Seven named groups; everything else is "Other" (slot 8, grey). */
 const SLOTS = 7;
 const LABELS = 16;
@@ -50,27 +55,73 @@ const times: Record<string, number> = {};
 (window as any).__mapTimes = times;
 const mark = (k: string) => (times[k] = Math.round(performance.now()));
 
-/** Group names keep their colour for the life of the page, even when more papers arrive. */
-const slots = new Map<string, number>();
-function slotsFor(papers: MapPaper[]) {
-  const count = new Map<string, number>();
-  for (const p of papers) if (p.group) count.set(p.group, (count.get(p.group) ?? 0) + 1);
-  for (const [g] of [...count].sort((a, b) => b[1] - a[1]))
-    if (!slots.has(g) && slots.size < SLOTS) slots.set(g, slots.size);
+/**
+ * Each paper's group: its subfield, or its topic when one subfield would swallow the map
+ * (a focused search puts most papers in one subfield). Groups too small to outline join "Other".
+ */
+export function groupsOf(papers: MapPaper[]): string[] {
+  const tally = (keys: string[]) => {
+    const c = new Map<string, number>();
+    for (const k of keys) if (k) c.set(k, (c.get(k) ?? 0) + 1);
+    return c;
+  };
+  let keys = papers.map((p) => p.group);
+  const [big, n] = [...tally(keys)].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  if (n > papers.length * SPLIT_SHARE) keys = papers.map((p, i) => (keys[i] === big ? p.topic || big : keys[i]));
+  const count = tally(keys);
+  return keys.map((k) => ((count.get(k) ?? 0) >= MIN_GROUP ? k : ""));
 }
-const slotOf = (p: MapPaper) => slots.get(p.group) ?? SLOTS;
 
-/** The references several results have in common: the field's shared ground. */
-function sharedRefs(results: MapPaper[]): string[] {
+/** Group names keep their colour for the life of the page while they stay on the map. */
+const slots = new Map<string, number>();
+function slotsFor(keys: string[]) {
+  const count = new Map<string, number>();
+  for (const k of keys) if (k) count.set(k, (count.get(k) ?? 0) + 1);
+  for (const g of [...slots.keys()]) if (!count.has(g)) slots.delete(g);
+  const taken = new Set(slots.values());
+  for (const [g] of [...count].sort((a, b) => b[1] - a[1])) {
+    if (slots.has(g)) continue;
+    const free = [...Array(SLOTS).keys()].find((i) => !taken.has(i));
+    if (free === undefined) break;
+    slots.set(g, free);
+    taken.add(free);
+  }
+}
+const slotName = (g: number) => [...slots].find(([, i]) => i === g)?.[0] ?? "Other";
+
+/**
+ * The references several results have in common: the field's shared ground. When a search's
+ * results share too few (books and essays list no references), the ones cited once fill in,
+ * up to the 100 one request can fetch; `keepShared` then keeps the most-cited of them.
+ */
+export function sharedRefs(results: MapPaper[]): string[] {
   const inResults = new Set(results.map((p) => p.id));
   const count = new Map<string, number>();
   for (const p of results)
     for (const r of new Set(p.refs)) if (!inResults.has(r)) count.set(r, (count.get(r) ?? 0) + 1);
-  return [...count]
-    .filter(([, c]) => c >= SHARED)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_SHARED)
-    .map(([id]) => id);
+  const ranked = [...count].sort((a, b) => b[1] - a[1]);
+  const shared = ranked.filter(([, c]) => c >= SHARED);
+  if (shared.length >= MIN_SHARED) return shared.slice(0, MAX_SHARED).map(([id]) => id);
+  return ranked.slice(0, 100).map(([id]) => id);
+}
+
+/**
+ * The fetched references to draw: the most widely shared first, then those cited by the results
+ * the search ranked highest. Ranking ties by citations instead would favour generic methods papers
+ * (a statistics handbook outranks the history it was used for).
+ */
+function keepShared(results: MapPaper[], extra: MapPaper[]): MapPaper[] {
+  const count = new Map<string, number>(), rank = new Map<string, number>();
+  results.forEach((p, i) => {
+    for (const r of new Set(p.refs)) {
+      count.set(r, (count.get(r) ?? 0) + 1);
+      if (!rank.has(r)) rank.set(r, i);
+    }
+  });
+  const by = (m: Map<string, number>, id: string, none: number) => m.get(id) ?? none;
+  return extra
+    .sort((a, b) => by(count, b.id, 0) - by(count, a.id, 0) || by(rank, a.id, 1e9) - by(rank, b.id, 1e9) || b.cited - a.cited)
+    .slice(0, MAX_SHARED);
 }
 
 /**
@@ -113,27 +164,25 @@ export async function open() {
     return;
   }
   const inResults = new Set(results.map((p) => p.id));
-  slotsFor(results);
   let view = draw(results, inResults, null);
   mark("drawn");
   status.textContent = `${results.length} results. Finding the papers they share…`;
 
   let extra: MapPaper[] = [];
   try {
-    extra = await mapWorks(sharedRefs(results));
+    extra = keepShared(results, await mapWorks(sharedRefs(results)));
   } catch {
     /* the map of the results alone still stands */
   }
   mark("shared");
   if (extra.length) {
     const all = results.concat(extra);
-    slotsFor(all);
     view = draw(all, inResults, view);
     mark("redrawn");
   }
   const links = view.edges;
   status.textContent =
-    `${results.length} results and ${extra.length} papers several of them cite, ` +
+    `${results.length} results and ${extra.length} papers they cite, ` +
     `${links} ${links === 1 ? "citation" : "citations"} between them.`;
 }
 
@@ -154,9 +203,11 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     }
   });
   const top = Math.max(1, ...papers.map((p) => p.cited));
-  const nodes = papers.map((p) => ({
+  const keys = groupsOf(papers);
+  slotsFor(keys);
+  const nodes = papers.map((p, i) => ({
     r: 5 + 13 * Math.sqrt(Math.log10(1 + p.cited) / Math.log10(1 + top)),
-    group: slotOf(p),
+    group: slots.get(keys[i]) ?? SLOTS,
   }));
   const t0 = performance.now();
   const L = layout(nodes, edges, SLOTS + 1);
@@ -167,23 +218,27 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     neighbours[a].add(b);
     neighbours[b].add(a);
   }
-  // Name the most-cited papers; the rest show their name on hover.
-  const named = new Set(
-    papers
-      .map((p, i) => [p.cited, i])
-      .sort((a, b) => b[0] - a[0])
-      .slice(0, LABELS)
-      .map(([, i]) => i)
-  );
+  const labelOf = (p: MapPaper) =>
+    p.author ? `${p.author}${p.year ? " " + p.year : ""}` : p.title.length > 26 ? p.title.slice(0, 24) + "…" : p.title;
+  // Name the most-cited papers whose names fit without covering another; the rest show it on hover.
+  const named = new Set<number>();
+  const boxes: [number, number, number, number][] = [];
+  for (const [, i] of papers.map((p, i) => [p.cited, i]).sort((a, b) => b[0] - a[0])) {
+    if (named.size === LABELS) break;
+    const w = labelOf(papers[i]).length * 6.7 + 4, y = L.y[i] + nodes[i].r + 3;
+    const box: [number, number, number, number] = [L.x[i] - w / 2, y, L.x[i] + w / 2, y + 12];
+    if (boxes.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+    boxes.push(box);
+    named.add(i);
+  }
 
-  const names = [...slots.keys()];
   const hullG = svg("g", { class: "m-hulls" });
   L.hulls.forEach((h, g) => {
     if (!h.n) return;
     hullG.append(
       svg("path", { d: h.d, class: `m-hull s${g}`, "data-g": g }),
       svg("path", { d: h.inner, class: `m-membrane s${g}` }),
-      svg("text", { x: h.lx.toFixed(1), y: h.ly.toFixed(1), class: "m-gname", "text-anchor": "middle" }, g < SLOTS ? names[g] : "Other")
+      svg("text", { x: h.lx.toFixed(1), y: h.ly.toFixed(1), class: "m-gname", "text-anchor": "middle" }, slotName(g))
     );
   });
 
@@ -207,7 +262,7 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
   const nodeG = svg("g", { class: "m-nodes" });
   const nodeEls = papers.map((p, i) => {
     const r = nodes[i].r;
-    const label = [p.author, p.year].filter(Boolean).join(" ") || p.title.slice(0, 24);
+    const label = labelOf(p);
     const a = svg(
       "a",
       {
@@ -287,7 +342,6 @@ function sameBox(a: { x: number; y: number; w: number; h: number }, b: { x: numb
 }
 
 function legend(groupOf: number[], hover: (g: number | null) => void) {
-  const names = [...slots.keys()];
   const counts = new Map<number, number>();
   for (const g of groupOf) counts.set(g, (counts.get(g) ?? 0) + 1);
   const ul = $("#m-legend");
@@ -300,7 +354,7 @@ function legend(groupOf: number[], hover: (g: number | null) => void) {
         li.tabIndex = 0;
         li.append(
           Object.assign(document.createElement("i"), { ariaHidden: "true" }),
-          `${g < SLOTS ? names[g] : "Other"} `,
+          `${slotName(g)} `,
           Object.assign(document.createElement("b"), { textContent: String(c) })
         );
         li.addEventListener("pointerenter", () => hover(g));

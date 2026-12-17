@@ -318,6 +318,8 @@ export interface MapPaper {
   cited: number;
   /** OpenAlex subfield of the primary topic, e.g. "Cognitive Neuroscience". */
   group: string;
+  /** The primary topic itself, finer than the subfield, e.g. "Sleep and Wakefulness Research". */
+  topic: string;
   refs: string[];
 }
 
@@ -329,15 +331,17 @@ const shortId = (u: string) => String(u).split("/").pop()!;
 
 function toMapPaper(w: any): MapPaper {
   const first = w.authorships?.[0];
+  // A one-word "author" is an organisation or a parsing slip ("Universe", "B."): label by title instead.
+  const name = plain(first?.author?.display_name || first?.raw_author_name).trim();
+  const family = name.includes(" ") ? name.split(" ").pop()!.replace(/[.,]+$/, "") : "";
   return {
     id: shortId(w.id),
     title: plain(w.display_name) || "Untitled",
     year: w.publication_year ?? null,
-    author: plain(first?.author?.display_name || first?.raw_author_name)
-      .split(" ")
-      .pop()!,
+    author: family.length > 1 ? family : "",
     cited: w.cited_by_count ?? 0,
     group: w.primary_topic?.subfield?.display_name ?? "",
+    topic: w.primary_topic?.display_name ?? "",
     refs: (w.referenced_works ?? []).map(shortId),
   };
 }

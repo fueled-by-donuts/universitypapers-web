@@ -66,6 +66,10 @@ export function layout(nodes: LNode[], edges: [number, number][], groups: number
     x[i] = ax[g] + Math.cos(a) * d;
     y[i] = ay[g] + Math.sin(a) * d;
   }
+  // A paper with thirty links would be dragged by thirty springs into a knot: each spring is
+  // weakened by how linked its ends are, as d3-force does.
+  const degree = new Float64Array(n);
+  for (const [a, b] of edges) { degree[a]++; degree[b]++; }
   const TICKS = 260;
   for (let t = 0; t < TICKS; t++) {
     const alpha = 1 - t / TICKS;
@@ -86,7 +90,7 @@ export function layout(nodes: LNode[], edges: [number, number][], groups: number
     for (const [a, b] of edges) {
       const dx = x[b] - x[a], dy = y[b] - y[a];
       const d = Math.hypot(dx, dy) || 0.01;
-      const k = (nodes[a].group === nodes[b].group ? 0.03 : 0.004) * (d - 46) / d;
+      const k = ((nodes[a].group === nodes[b].group ? 0.03 : 0.004) * (d - 46)) / d / Math.sqrt(Math.min(degree[a], degree[b]));
       vx[a] += dx * k; vy[a] += dy * k;
       vx[b] -= dx * k; vy[b] -= dy * k;
     }
@@ -98,6 +102,21 @@ export function layout(nodes: LNode[], edges: [number, number][], groups: number
       x[i] += vx[i] * alpha;
       y[i] += vy[i] * alpha;
     }
+  }
+  // The run cools before every overlap is gone: finish by only pushing touching circles apart.
+  for (let it = 0; it < 80; it++) {
+    let moved = false;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const dx = x[j] - x[i], dy = y[j] - y[i];
+        const d = Math.hypot(dx, dy) || 0.01, min = nodes[i].r + nodes[j].r + 4;
+        if (d >= min) continue;
+        const push = (min - d) / 2 / d;
+        x[i] -= dx * push; y[i] -= dy * push;
+        x[j] += dx * push; y[j] += dy * push;
+        moved = true;
+      }
+    if (!moved) break;
   }
 
   // 3. Move whole groups apart until no two outlines overlap; the inside of a group never changes.
