@@ -114,6 +114,14 @@ import Papers from "../../layouts/Papers.astro";
       }
     }
 
+    // Ask the server who we are rather than trusting the finish answer: if
+    // the session cookie didn't arrive, searches would quietly stay anonymous.
+    async function confirm() {
+      const me = await api("me");
+      if (!me.signedIn) throw new Error("The passkey worked, but this browser didn't keep the sign-in. Allow cookies for this site and try again.");
+      show(me);
+    }
+
     async function signIn() {
       say("Waiting for your passkey…");
       const options = await api("auth/login/begin", {});
@@ -121,7 +129,8 @@ import Papers from "../../layouts/Papers.astro";
         publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey),
       });
       if (!cred) throw new Error("No passkey was chosen.");
-      show(await api("auth/login/finish", credentialJSON(cred as PublicKeyCredential)));
+      await api("auth/login/finish", credentialJSON(cred as PublicKeyCredential));
+      await confirm();
     }
 
     async function enrol(code: string) {
@@ -132,7 +141,8 @@ import Papers from "../../layouts/Papers.astro";
       });
       if (!cred) throw new Error("No passkey was created.");
       history.replaceState(null, "", location.pathname); // the code is used up
-      show(await api("auth/register/finish", credentialJSON(cred as PublicKeyCredential)));
+      await api("auth/register/finish", credentialJSON(cred as PublicKeyCredential));
+      await confirm();
     }
 
     const failed = (err: unknown) => {
