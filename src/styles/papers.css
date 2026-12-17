@@ -569,6 +569,8 @@ math {
 .g-cite rect:not(.g-hit) { fill: var(--ink); }
 .g-centre rect { fill: var(--orange); stroke-width: 2; }
 .g-hit { fill: transparent; stroke: none; }
+/* The graph scales to about half size on a phone, so the tap area grows to stay near 26px. */
+@media (max-width: 760px) { .g-hit { x: -30px; y: -30px; width: 60px; height: 60px; } }
 .g-node { cursor: pointer; outline: none; }
 .g-node:hover rect:not(.g-hit), .g-node:focus-visible rect:not(.g-hit) { fill: var(--orange); }
 .g-node:focus-visible .g-hit { stroke: var(--orange); stroke-width: 3; }

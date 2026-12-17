@@ -219,7 +219,7 @@ export class Graph {
           },
           svg("title", {}, n.p.title),
           // A hit area bigger than the square, so small papers are still easy to click.
-          svg("rect", { x: -13, y: -13, width: 26, height: 26, class: "g-hit" }),
+          svg("rect", { x: -15, y: -15, width: 30, height: 30, class: "g-hit" }),
           svg("rect", { x: -n.s / 2, y: -n.s / 2, width: n.s, height: n.s })
         );
         a.dataset.title = n.p.title;
@@ -270,7 +270,7 @@ export class Graph {
       n("cites", "reference", "references"),
       n("cited", "citing paper", "citing papers"),
     ].filter(Boolean);
-    return parts.join(" · ") + (parts.length ? ". Point at a square to see the paper; click to open it." : "");
+    return parts.join(" · ") + (parts.length ? ". Click a square to open that paper; point at one to see its title." : "");
   }
 
   private hover(t: EventTarget | null) {

@@ -249,7 +249,8 @@ export async function open() {
     () => graph.side("cited", null)
   );
   earlier.then(
-    (r) => graph.side("cites", byCitations(r), r.length),
+    async (r) =>
+      graph.side("cites", byCitations(r), (await pending).references.length),
     () => graph.side("cites", null)
   );
 
@@ -334,16 +335,23 @@ export async function open() {
   const listed = refs.status === "fulfilled" ? refs.value : [];
   if (full?.references) linkReferences(full.references, listed);
   else {
-    const missing = p.references.length - listed.length;
+    // byIds fetches the first 200; of those, OpenAlex may not return every ID.
+    const unfetched = Math.max(0, p.references.length - 200);
+    const missing = p.references.length - unfetched - listed.length;
     const s = shelf(
       "References",
       [...listed].sort(
         (a, b) =>
           surname(a).localeCompare(surname(b)) || (a.year ?? 0) - (b.year ?? 0)
       ),
-      missing > 0
-        ? `${missing.toLocaleString("en")} more ${missing === 1 ? "reference isn't" : "references aren't"} listed in the index.`
-        : "",
+      [
+        missing > 0 &&
+          `${missing.toLocaleString("en")} more ${missing === 1 ? "reference isn't" : "references aren't"} listed in the index.`,
+        unfetched > 0 &&
+          `The last ${unfetched.toLocaleString("en")} aren't shown here.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
       "references"
     );
     if (s) sheet.append(s);
