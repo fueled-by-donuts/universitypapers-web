@@ -1,6 +1,7 @@
 /** Paper search and records. OpenAlex first; Crossref when the visitor's free daily searches run out. */
 interface Early {
   API: string;
+  DIRECT: string;
   SELECT: string;
   OPEN_LICENSES: string[];
   THIS_YEAR: number;
@@ -13,7 +14,7 @@ interface Early {
 }
 /** Set by early.js, which every papers page runs first in its <head>. */
 export const early: Early = (window as any).papersEarly;
-const { API, SELECT, OPEN_LICENSES, THIS_YEAR } = early;
+const { API, DIRECT, SELECT, OPEN_LICENSES, THIS_YEAR } = early;
 
 export interface Author {
   name: string;
@@ -73,7 +74,9 @@ async function get(path: string): Promise<any> {
   const started: Map<string, Promise<Response>> | undefined = (window as any).__papersStarted;
   const head = started?.get(path);
   started?.delete(path);
-  const res = await (early.take(path) ?? head ?? fetch(API + path));
+  let res = await (early.take(path) ?? head ?? fetch(API + path));
+  // The edge cache's own OpenAlex budget ran out: ask OpenAlex on the visitor's budget instead.
+  if (res.status === 429 && API !== DIRECT) res = await fetch(DIRECT + path);
   if (res.status === 429) throw new LimitError();
   if (!res.ok) throw new Error(`OpenAlex answered ${res.status}`);
   const data = await res.json();

@@ -61,7 +61,9 @@
     return `/works?search=${encodeURIComponent(s.q)}${filters(s, false)}&group_by=publication_year&per-page=200`;
   }
 
-  const API = "https://api.openalex.org";
+  const DIRECT = "https://api.openalex.org";
+  // On the live domain the Worker answers /oa/* from Cloudflare's cache in front of OpenAlex.
+  const API = /(^|\.)universitypapers\.ai$/.test(location.hostname) ? location.origin + "/oa" : DIRECT;
   const started = new Map();
   /** The response promise for a request this script already started, handed out once. */
   function take(path) {
@@ -70,7 +72,7 @@
     return r;
   }
 
-  window.papersEarly = { API, SELECT, OPEN_LICENSES, THIS_YEAR, DOI, read, filters, searchPath, yearsPath, take };
+  window.papersEarly = { API, DIRECT, SELECT, OPEN_LICENSES, THIS_YEAR, DOI, read, filters, searchPath, yearsPath, take };
 
   if (location.pathname !== "/papers/") return;
   const s = read(location.search);
