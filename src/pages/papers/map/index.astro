@@ -15,7 +15,13 @@ import early from "../../../papers/map-early.js?raw";
       <p class="mono">Map of</p>
       <h1 id="m-title">Your search</h1>
       <p id="m-status" role="status"></p>
-      <a id="m-list" class="m-switch" href={`${import.meta.env.BASE_URL}papers/`}>List view</a>
+      <div class="m-actions">
+        <nav class="m-views" aria-label="View">
+          <a data-view="map" href="">Fields</a>
+          <a data-view="timeline" href="?view=timeline">Timeline</a>
+        </nav>
+        <a id="m-list" class="m-switch" href={`${import.meta.env.BASE_URL}papers/`}>List view</a>
+      </div>
     </header>
     <svg id="m-svg" role="group" aria-label="Map of the papers and the citations between them"></svg>
     <ul id="m-legend" class="m-legend" aria-label="Fields"></ul>

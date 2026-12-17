@@ -1,5 +1,9 @@
 import { mapSearch, mapWorks, type MapPaper, type Query } from "./openalex";
 import { layout } from "./layout";
+import { timeline } from "./timeline";
+
+/** Which view is showing: the field map (default) or the timeline. Kept in the address. */
+const viewOf = () => (new URLSearchParams(location.search).get("view") === "timeline" ? "timeline" : "map");
 
 /**
  * The map of a search: its results, plus the papers several of them cite, grouped by field.
@@ -148,6 +152,7 @@ export async function open() {
     return;
   }
   $("#m-title").textContent = s.q;
+  markView();
   document.title = `${s.q} · Map · Papers`;
   status.textContent = "Mapping…";
 
@@ -180,10 +185,33 @@ export async function open() {
     view = draw(all, inResults, view);
     mark("redrawn");
   }
+  const all = extra.length ? results.concat(extra) : results;
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".m-views a")) {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const u = new URL(location.href);
+      if (a.dataset.view === "timeline") u.searchParams.set("view", "timeline");
+      else u.searchParams.delete("view");
+      history.replaceState(null, "", u);
+      markView();
+      // Papers glide from one view to the other; the new view starts framed whole.
+      view = draw(all, inResults, { ...view, vb: view.home });
+    });
+  }
   const links = view.edges;
   status.textContent =
     `${results.length} results and ${extra.length} papers they cite, ` +
     `${links} ${links === 1 ? "citation" : "citations"} between them.`;
+}
+
+function markView() {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".m-views a")) {
+    const u = new URL(location.href);
+    if (a.dataset.view === "timeline") u.searchParams.set("view", "timeline");
+    else u.searchParams.delete("view");
+    a.href = u.pathname + u.search;
+    a.setAttribute("aria-current", String(a.dataset.view === viewOf()));
+  }
 }
 
 interface View {
@@ -210,7 +238,8 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     group: slots.get(keys[i]) ?? SLOTS,
   }));
   const t0 = performance.now();
-  const L = layout(nodes, edges, SLOTS + 1);
+  const T = viewOf() === "timeline" ? timeline(papers.map((p) => p.year), nodes, SLOTS) : null;
+  const L = T ?? layout(nodes, edges, SLOTS + 1);
   times.layoutMs = Math.round((performance.now() - t0) * 10) / 10;
 
   const neighbours = papers.map(() => new Set<number>());
@@ -221,37 +250,86 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
   const labelOf = (p: MapPaper) =>
     p.author ? `${p.author}${p.year ? " " + p.year : ""}` : p.title.length > 26 ? p.title.slice(0, 24) + "…" : p.title;
   // Name the most-cited papers whose names fit without covering another; the rest show it on hover.
+  // Labels are 12 screen pixels tall at any zoom: measure them in this view's SVG units.
+  const frame = $<SVGSVGElement>("#m-svg").getBoundingClientRect();
+  const k = T ? T.box.w / (frame.width || 1000) : Math.max(L.box.w / (frame.width || 1000), L.box.h / (frame.height || 700));
   const named = new Set<number>();
   const boxes: [number, number, number, number][] = [];
+  // The most-cited few are named even over other circles (their label has a halo); the rest
+  // only where they cover nothing.
+  const hits = (b: [number, number, number, number], own: number) =>
+    boxes.some((o) => b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]) ||
+    (named.size >= 6 && nodes.some((n, j) => j !== own && b[0] < L.x[j] + n.r && L.x[j] - n.r < b[2] && b[1] < L.y[j] + n.r && L.y[j] - n.r < b[3]));
   for (const [, i] of papers.map((p, i) => [p.cited, i]).sort((a, b) => b[0] - a[0])) {
     if (named.size === LABELS) break;
-    const w = labelOf(papers[i]).length * 6.7 + 4, y = L.y[i] + nodes[i].r + 3;
-    const box: [number, number, number, number] = [L.x[i] - w / 2, y, L.x[i] + w / 2, y + 12];
-    if (boxes.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+    const w = (labelOf(papers[i]).length * 7.3 + 4) * k, y = L.y[i] + nodes[i].r + 2 * k;
+    const box: [number, number, number, number] = [L.x[i] - w / 2, y, L.x[i] + w / 2, y + 13 * k];
+    if (hits(box, i)) continue;
     boxes.push(box);
     named.add(i);
   }
 
   const hullG = svg("g", { class: "m-hulls" });
-  L.hulls.forEach((h, g) => {
-    if (!h.n) return;
-    hullG.append(
-      svg("path", { d: h.d, class: `m-hull s${g}`, "data-g": g }),
-      svg("path", { d: h.inner, class: `m-membrane s${g}` }),
-      svg("text", { x: h.lx.toFixed(1), y: h.ly.toFixed(1), class: "m-gname", "text-anchor": "middle" }, slotName(g))
+  if (T) {
+    T.lanes.forEach((l, k) =>
+      hullG.append(
+        svg("rect", { x: 0, y: l.top, width: T.box.w, height: l.h, class: `m-lane s${l.group}${k % 2 ? " m-odd" : ""}` }),
+        svg("text", { x: 12, y: l.top + 20, class: "m-gname m-lane-name" }, slotName(l.group))
+      )
     );
-  });
+    for (const t of T.ticks)
+      hullG.append(
+        svg("line", { x1: t.x, x2: t.x, y1: 40, y2: T.box.h, class: "m-tick" }),
+        svg("text", { x: t.x, y: 30, class: "m-year", "text-anchor": "middle" }, String(t.year))
+      );
+  } else {
+    (L as ReturnType<typeof layout>).hulls.forEach((h, g) => {
+      if (!h.n) return;
+      hullG.append(
+        svg("path", { d: h.d, class: `m-hull s${g}${g === SLOTS ? " m-other" : ""}`, "data-g": g }),
+        svg("path", { d: h.inner, class: `m-membrane s${g}${g === SLOTS ? " m-other" : ""}` }),
+        svg("text", { x: h.lx.toFixed(1), y: h.ly.toFixed(1), class: "m-gname", "text-anchor": "middle" }, slotName(g))
+      );
+    });
+  }
+
+  // Links between two fields read as one ribbon per pair, sized by how many there are;
+  // hovering a paper still shows its own.
+  const ribbonG = svg("g", { class: "m-ribbons" });
+  if (!T) {
+    const sum = new Map<number, [number, number, number]>();
+    nodes.forEach((n, i) => {
+      const c = sum.get(n.group) ?? [0, 0, 0];
+      sum.set(n.group, [c[0] + L.x[i], c[1] + L.y[i], c[2] + 1]);
+    });
+    const pairs = new Map<string, number>();
+    for (const [a, b] of edges) {
+      const ga = nodes[a].group, gb = nodes[b].group;
+      if (ga !== gb) pairs.set(ga < gb ? `${ga} ${gb}` : `${gb} ${ga}`, (pairs.get(ga < gb ? `${ga} ${gb}` : `${gb} ${ga}`) ?? 0) + 1);
+    }
+    for (const [key, n] of pairs) {
+      if (n < 2) continue;
+      const [a, b] = key.split(" ").map((g) => sum.get(Number(g))!).map(([x, y, c]) => [x / c, y / c]);
+      ribbonG.append(
+        svg("path", { d: `M${a[0].toFixed(1)},${a[1].toFixed(1)}L${b[0].toFixed(1)},${b[1].toFixed(1)}`, class: "m-ribbon", style: `--w:${(1.5 + Math.sqrt(n) * 1.4).toFixed(1)}` }),
+        svg("text", { x: ((a[0] + b[0]) / 2).toFixed(1), y: ((a[1] + b[1]) / 2).toFixed(1), dy: "0.35em", class: "m-count", "text-anchor": "middle" }, String(n))
+      );
+    }
+  }
 
   const edgeG = svg("g", { class: "m-edges" });
   const edgeEls = edges.map(([a, b]) => {
     const dx = L.x[b] - L.x[a], dy = L.y[b] - L.y[a];
     const d = Math.hypot(dx, dy) || 1;
     const ux = dx / d, uy = dy / d;
-    const line = svg("line", {
-      x1: (L.x[a] + ux * nodes[a].r).toFixed(1),
-      y1: (L.y[a] + uy * nodes[a].r).toFixed(1),
-      x2: (L.x[b] - ux * (nodes[b].r + 3)).toFixed(1),
-      y2: (L.y[b] - uy * (nodes[b].r + 3)).toFixed(1),
+    const x1 = L.x[a] + ux * nodes[a].r, y1 = L.y[a] + uy * nodes[a].r;
+    const x2 = L.x[b] - ux * (nodes[b].r + 3), y2 = L.y[b] - uy * (nodes[b].r + 3);
+    // On the timeline links arc above the papers, so a lane's own links stay readable.
+    const path = T
+      ? `M${x1.toFixed(1)},${y1.toFixed(1)}Q${((x1 + x2) / 2).toFixed(1)},${(Math.min(y1, y2) - Math.abs(x2 - x1) * 0.22).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
+      : `M${x1.toFixed(1)},${y1.toFixed(1)}L${x2.toFixed(1)},${y2.toFixed(1)}`;
+    const line = svg("path", {
+      d: path,
       class: nodes[a].group === nodes[b].group ? "m-edge" : "m-edge m-cross",
       "marker-end": "url(#m-arrow)",
     });
@@ -274,7 +352,7 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
       svg("title", {}, `${p.title}\n${label} · cited ${p.cited.toLocaleString("en")} times`),
       svg("circle", { r: Math.max(r + 4, 12), class: "m-hit" }),
       svg("circle", { r: r.toFixed(1), class: "m-dot" }),
-      svg("text", { y: (r + 12).toFixed(1), "text-anchor": "middle", class: "m-label" }, label)
+      svg("text", { y: (r + 11 * k).toFixed(1), "text-anchor": "middle", class: "m-label" }, label)
     );
     if (before && !before.pos.has(p.id)) a.classList.add("m-new");
     nodeG.append(a);
@@ -284,6 +362,7 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     // Existing papers glide from where they were; links and outlines fade in once they've landed.
     hullG.classList.add("m-fade");
     edgeG.classList.add("m-fade");
+    ribbonG.classList.add("m-fade");
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         nodeEls.forEach((el, i) => {
@@ -297,6 +376,9 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
   const stage = $<SVGSVGElement>("#m-svg");
   // Keep the reader's zoom if they've moved; otherwise frame the whole map.
   const vb = before && !sameBox(before.vb, before.home) ? before.vb : { ...L.box };
+  stage.classList.toggle("m-timeline", !!T);
+  // The timeline is wide and short: size the frame to it instead of leaving empty bands.
+  stage.style.height = T ? `${Math.round(Math.min(1100, Math.max(360, (T.box.h / T.box.w) * stage.getBoundingClientRect().width)))}px` : "";
   stage.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
   stage.replaceChildren(
     svg(
@@ -309,6 +391,7 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
       )
     ),
     hullG,
+    ribbonG,
     edgeG,
     nodeG
   );
@@ -370,7 +453,13 @@ function legend(groupOf: number[], hover: (g: number | null) => void) {
 let unbind: (() => void) | null = null;
 function panZoom(stage: SVGSVGElement, vb: { x: number; y: number; w: number; h: number }, home: { w: number; h: number }) {
   unbind?.();
-  const set = () => stage.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const set = () => {
+    stage.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    // SVG units per screen pixel, so names keep their size on screen at any zoom.
+    const r = stage.getBoundingClientRect();
+    if (r.width) stage.style.setProperty("--k", String(Math.max(vb.w / r.width, vb.h / r.height)));
+  };
+  set();
   const toSvg = (cx: number, cy: number) => {
     const r = stage.getBoundingClientRect();
     return { x: vb.x + ((cx - r.left) / r.width) * vb.w, y: vb.y + ((cy - r.top) / r.height) * vb.h };

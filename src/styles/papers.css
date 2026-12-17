@@ -650,15 +650,33 @@ math {
 #m-svg.m-drag { cursor: grabbing; }
 .m-hull { fill: var(--c); fill-opacity: 0.14; stroke: var(--c); stroke-opacity: 0.85; stroke-width: 2; }
 .m-membrane { fill: none; stroke: var(--c); stroke-opacity: 0.3; stroke-width: 1; }
-.m-gname { font: 600 13px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; fill: var(--ink); }
-.m-edge { stroke: var(--ink); stroke-opacity: 0.28; stroke-width: 1; }
+.m-gname { font: 600 calc(13px * var(--k, 1))/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; fill: var(--ink); }
+.m-edge { fill: none; stroke: var(--ink); stroke-opacity: 0.28; stroke-width: 1; }
 .m-cross { stroke-opacity: 0.12; marker-end: none; }
+#m-svg:not(.m-timeline) .m-cross { display: none; }
+#m-svg:not(.m-timeline).m-focus .m-cross.on { display: inline; }
+.m-hull.m-other { fill-opacity: 0; stroke-dasharray: 4 6; }
+.m-membrane.m-other { display: none; }
+.m-ribbon { fill: none; stroke: var(--soft); stroke-opacity: 0.22; stroke-linecap: round; stroke-width: calc(var(--w) * 1px * var(--k, 1)); }
+.m-count { font: 600 calc(11px * var(--k, 1))/1 var(--mono); fill: var(--soft); paint-order: stroke; stroke: var(--sheet); stroke-width: calc(4px * var(--k, 1)); }
+.m-focus .m-ribbons { opacity: 0.15; }
+.m-lane { fill: var(--c); fill-opacity: 0.05; }
+.m-lane.m-odd { fill-opacity: 0.09; }
+.m-tick { stroke: var(--line); stroke-width: calc(1px * var(--k, 1)); }
+.m-year { font: 500 calc(11px * var(--k, 1))/1 var(--mono); fill: var(--soft); }
+.m-timeline .m-edge { stroke-opacity: 0.16; }
+.m-timeline .m-cross { stroke-opacity: 0.07; }
+.m-actions { grid-column: 2; grid-row: 1 / span 3; align-self: end; display: flex; gap: 10px; align-items: stretch; }
+.m-actions .m-switch { grid-row: auto; }
+.m-views { display: inline-flex; border: 2px solid var(--frame); }
+.m-views a { display: flex; align-items: center; padding: 8px 14px; font: 700 13px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.04em; text-decoration: none; color: var(--ink); background: var(--panel); }
+.m-views a[aria-current="true"] { background: var(--ink); color: var(--sheet); }
 .m-focus .m-edge.on { marker-end: url(#m-arrow); }
 .m-node { cursor: pointer; outline: none; }
 .m-hit { fill: transparent; }
 .m-dot { fill: var(--c); stroke: var(--sheet); stroke-width: 2; }
 .m-shared .m-dot { fill: color-mix(in srgb, var(--c) 25%, var(--sheet)); stroke: var(--c); stroke-width: 3; }
-.m-label { font: 500 11px/1 var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; stroke-linejoin: round; opacity: 0; pointer-events: none; }
+.m-label { font: 500 calc(12px * var(--k, 1))/1 var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; opacity: 0; pointer-events: none; }
 .m-named .m-label { opacity: 0.85; }
 #m-svg > g { transition: opacity 0.12s; }
 .m-hulls, .m-edges line, .m-node { transition: opacity 0.12s; }
