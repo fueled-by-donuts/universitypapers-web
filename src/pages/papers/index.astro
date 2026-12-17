@@ -153,6 +153,7 @@ const classics = [
 
   <div id="results" hidden>
     <p id="status" role="status"></p>
+    <a id="to-map" class="m-switch to-map" href="/papers/map/">Map view</a>
     <figure id="years" hidden>
       <div class="bars"></div>
       <figcaption><span></span><span></span></figcaption>
@@ -330,6 +331,7 @@ const classics = [
       try {
         const r = await search(s);
         if (me !== run) return;
+        $<HTMLAnchorElement>("#to-map").href = "/papers/map/" + location.search;
         status.textContent = r.total
           ? `${n(r.total)} ${r.total === 1 ? "paper" : "papers"}`
           : "Nothing matched. Try fewer words, or remove a filter.";

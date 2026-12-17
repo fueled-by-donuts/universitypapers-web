@@ -298,3 +298,55 @@ export function cite(p: Paper): string {
   const title = /[.?!]$/.test(p.title) ? p.title : p.title + ".";
   return `${who ? who + (who.endsWith(".") ? "" : ".") + " " : ""}(${p.year ?? "n.d."}). ${title}${where}${p.doi ? ` https://doi.org/${p.doi}` : ""}`;
 }
+
+/* ---- The map: search results, the papers they share in their references, and the links between them ---- */
+
+export interface MapPaper {
+  id: string;
+  title: string;
+  year: number | null;
+  /** First author's family name. */
+  author: string;
+  cited: number;
+  /** OpenAlex subfield of the primary topic, e.g. "Cognitive Neuroscience". */
+  group: string;
+  refs: string[];
+}
+
+/** Only what the map draws: no abstract or locations, so 50 results stay small. */
+const MAP_SELECT =
+  "id,display_name,publication_year,authorships,cited_by_count,primary_topic,referenced_works";
+
+const shortId = (u: string) => String(u).split("/").pop()!;
+
+function toMapPaper(w: any): MapPaper {
+  const first = w.authorships?.[0];
+  return {
+    id: shortId(w.id),
+    title: plain(w.display_name) || "Untitled",
+    year: w.publication_year ?? null,
+    author: plain(first?.author?.display_name || first?.raw_author_name)
+      .split(" ")
+      .pop()!,
+    cited: w.cited_by_count ?? 0,
+    group: w.primary_topic?.subfield?.display_name ?? "",
+    refs: (w.referenced_works ?? []).map(shortId),
+  };
+}
+
+/** The first `n` results of a search, with their reference lists. */
+export async function mapSearch(s: Query, n = 50): Promise<MapPaper[]> {
+  const d = await get(
+    `/works?search=${encodeURIComponent(s.q)}${filters(s)}&per-page=${n}&select=${MAP_SELECT}`
+  );
+  return d.results.map(toMapPaper);
+}
+
+/** Up to 100 papers by OpenAlex ID, in one request. */
+export async function mapWorks(ids: string[]): Promise<MapPaper[]> {
+  if (!ids.length) return [];
+  const d = await get(
+    `/works?filter=openalex:${ids.slice(0, 100).join("|")}&per-page=100&select=${MAP_SELECT}`
+  );
+  return d.results.map(toMapPaper);
+}

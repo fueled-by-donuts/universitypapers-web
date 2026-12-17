@@ -1,0 +1,30 @@
+---
+import Papers from "../../../layouts/Papers.astro";
+---
+
+<Papers
+  mode="read"
+  query
+  title="Map · Papers"
+  description="A search's papers and the papers they share, grouped by field, with every citation between them."
+>
+  <section class="map">
+    <header class="m-head">
+      <p class="mono">Map of</p>
+      <h1 id="m-title">Your search</h1>
+      <p id="m-status" role="status"></p>
+      <a id="m-list" class="m-switch" href="/papers/">List view</a>
+    </header>
+    <svg id="m-svg" role="group" aria-label="Map of the papers and the citations between them"></svg>
+    <ul id="m-legend" class="m-legend" aria-label="Fields"></ul>
+    <p class="m-key">
+      <span><i class="m-k-dot"></i> In your results</span>
+      <span><i class="m-k-ring"></i> Cited by several of them</span>
+      <span>Bigger means more cited. Arrows point to the paper being cited. Scroll to zoom, drag to move.</span>
+    </p>
+  </section>
+  <script>
+    import { open } from "../../../papers/map";
+    open();
+  </script>
+</Papers>
