@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "universitypapers-site",
+  "account_id": "a359d76b5272b3736604d8298f0f9610",
+  "compatibility_date": "2026-11-01",
+  // Static site only: `npm run build` writes ./dist, served at the edge.
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Routes, not custom domains: the zone's apex and www records are proxied
+  // already, and a route answers before the request reaches their origin.
+  "routes": [
+    { "pattern": "universitypapers.ai/*", "zone_name": "universitypapers.ai" },
+    { "pattern": "www.universitypapers.ai/*", "zone_name": "universitypapers.ai" }
+  ]
+}

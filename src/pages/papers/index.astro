@@ -175,6 +175,7 @@ const classics = [
     import {
       search,
       years,
+      early,
       byline,
       typeName,
       type Paper,
@@ -188,25 +189,7 @@ const classics = [
     const n = (x: number) => x.toLocaleString("en");
 
     function read(): Query {
-      const u = new URLSearchParams(location.search);
-      const year = (k: string) => {
-        const v = Number(u.get(k));
-        return v >= 1400 && v <= 2100 ? Math.floor(v) : null;
-      };
-      const sort = u.get("sort");
-      return {
-        q: (u.get("q") ?? "").trim(),
-        sort: sort === "cited" || sort === "new" ? sort : "relevance",
-        here: u.has("here"),
-        free: u.has("free"),
-        theses: u.has("theses"),
-        from: year("from"),
-        to: year("to"),
-        page: Math.min(
-          500,
-          Math.max(1, Math.floor(Number(u.get("page"))) || 1)
-        ),
-      };
+      return early.read(location.search);
     }
     function link(s: Query): string {
       const u = new URLSearchParams({ q: s.q });
@@ -323,9 +306,7 @@ const classics = [
         ? `${s.q} · Papers`
         : "Papers: search and read the world's research";
       if (!s.q) return;
-      const doi = s.q.match(
-        /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,}\/\S+)$/i
-      );
+      const doi = s.q.match(early.DOI);
       if (doi) {
         location.replace(
           BASE + "papers/read/?id=" + encodeURIComponent("doi:" + doi[1])

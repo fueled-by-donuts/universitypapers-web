@@ -1,5 +1,18 @@
 /** Paper search and records. OpenAlex first; Crossref when the visitor's free daily searches run out. */
-const API = "https://api.openalex.org";
+interface Early {
+  API: string;
+  SELECT: string;
+  OPEN_LICENSES: string[];
+  THIS_YEAR: number;
+  DOI: RegExp;
+  read(search: string): Query;
+  searchPath(s: Query): string;
+  yearsPath(s: Query): string;
+  take(path: string): Promise<Response> | undefined;
+}
+/** Set by early.js, which every papers page runs first in its <head>. */
+export const early: Early = (window as any).papersEarly;
+const { API, SELECT, OPEN_LICENSES, THIS_YEAR } = early;
 
 export interface Author {
   name: string;
@@ -47,9 +60,6 @@ export interface Results {
 
 export class LimitError extends Error {}
 
-const SELECT =
-  "id,doi,ids,display_name,publication_year,type,primary_location,best_oa_location,open_access,authorships,cited_by_count,is_retracted,primary_topic,biblio,abstract_inverted_index";
-
 async function get(path: string): Promise<any> {
   const key = "papers:" + path;
   try {
@@ -58,7 +68,7 @@ async function get(path: string): Promise<any> {
   } catch {
     /* storage is blocked or full: go to the network */
   }
-  const res = await fetch(API + path);
+  const res = await (early.take(path) ?? fetch(API + path));
   if (res.status === 429) throw new LimitError();
   if (!res.ok) throw new Error(`OpenAlex answered ${res.status}`);
   const data = await res.json();
@@ -136,42 +146,9 @@ function toPaper(w: any): Paper {
   };
 }
 
-const OPEN_LICENSES = [
-  "cc-by",
-  "cc-by-nc",
-  "cc-by-nc-nd",
-  "cc-by-nc-sa",
-  "cc-by-sa",
-  "cc-by-nd",
-  "public-domain",
-];
-const THIS_YEAR = new Date().getFullYear();
-
-function filters(s: Query, withYears = true): string {
-  const f = [];
-  if (s.here)
-    f.push(
-      "has_pmcid:true",
-      `best_oa_location.license:${OPEN_LICENSES.join("|")}`
-    );
-  else if (s.free) f.push("is_oa:true");
-  if (s.theses) f.push("type:dissertation");
-  if (withYears && (s.from || s.to))
-    f.push(`publication_year:${s.from ?? 1400}-${s.to ?? THIS_YEAR}`);
-  return f.length ? `&filter=${f.join(",")}` : "";
-}
-
 export async function search(s: Query): Promise<Results> {
-  const sort =
-    s.sort === "cited"
-      ? "&sort=cited_by_count:desc"
-      : s.sort === "new"
-        ? "&sort=publication_date:desc"
-        : "";
   try {
-    const d = await get(
-      `/works?search=${encodeURIComponent(s.q)}${filters(s)}${sort}&per-page=20&page=${s.page}&select=${SELECT}`
-    );
+    const d = await get(early.searchPath(s));
     return {
       total: d.meta.count,
       papers: d.results.map(toPaper),
@@ -185,9 +162,7 @@ export async function search(s: Query): Promise<Results> {
 
 /** Papers per year for the whole search, ignoring the year filter so the chart keeps its context. */
 export async function years(s: Query): Promise<Map<number, number>> {
-  const d = await get(
-    `/works?search=${encodeURIComponent(s.q)}${filters(s, false)}&group_by=publication_year&per-page=200`
-  );
+  const d = await get(early.yearsPath(s));
   return new Map(
     d.group_by
       .map((g: any) => [Number(g.key), g.count])
