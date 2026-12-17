@@ -1,0 +1,229 @@
+---
+import Papers from "../../layouts/Papers.astro";
+---
+
+<Papers
+  mode="find"
+  title="Your papers · University Papers"
+  description="Sign in with a passkey to search your own papers, drafts included."
+  query
+>
+  <section class="search account">
+    <h1>Your papers</h1>
+    <p class="lede" id="status" role="status" aria-live="polite">Checking whether you're signed in…</p>
+
+    <div id="signed-out" hidden>
+      <div class="actions">
+        <button type="button" class="primary" id="sign-in">Sign in with a passkey</button>
+      </div>
+      <form id="enrol" class="enrol">
+        <label for="code">New here, or adding a device? Enter the code you were given.</label>
+        <div class="field">
+          <input id="code" name="code" autocomplete="one-time-code" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx" required />
+          <button type="submit">Create a passkey</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="signed-in" hidden>
+      <form id="mine" role="search">
+        <label class="mono" for="q">Search your papers and every public one</label>
+        <div class="field">
+          <input id="q" name="q" type="search" required autocomplete="off" placeholder="Title, words or a question" />
+          <button type="submit">Search</button>
+        </div>
+      </form>
+      <ol class="list" id="results"></ol>
+      <div class="actions">
+        <button type="button" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </section>
+
+  <style>
+    .account label { display: block; margin: 28px 0 10px; }
+    .account .enrol label { font-weight: 500; color: var(--body); }
+    .account .field input { font-family: var(--mono); }
+    .account #q { font-family: inherit; }
+    .account .list { margin-top: 18px; }
+    .account details > summary { list-style: none; cursor: pointer; }
+    .account details > summary::-webkit-details-marker { display: none; }
+    .account .body { white-space: pre-wrap; font: 400 1.05rem/1.6 var(--serif); color: var(--body); max-width: 40em; padding-bottom: 24px; }
+    .account .draft { color: var(--ink); background: var(--orange); padding: 1px 6px; }
+  </style>
+
+  <script>
+    // Sign-in with passkeys against papersd (universitypapers.ai/api). The
+    // browser and the device do the cryptography; papersd keeps the public key.
+    type Json = Record<string, any>;
+
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const status = $("status");
+    const say = (text: string) => (status.textContent = text);
+
+    async function api(path: string, body?: unknown): Promise<Json> {
+      const res = await fetch(`/api/${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: body === undefined ? {} : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "same-origin",
+        cache: "no-store", // never replay an answer from before signing in or out
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || `The server answered ${res.status}.`);
+      return out;
+    }
+
+    // toJSON() is native everywhere passkeys are, but some password managers
+    // return an object on which it throws, so fall back to encoding by hand.
+    const b64 = (buf: ArrayBuffer) =>
+      btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    function credentialJSON(c: PublicKeyCredential): Json {
+      try {
+        return c.toJSON();
+      } catch {}
+      const r = c.response as any;
+      const response: Json = { clientDataJSON: b64(r.clientDataJSON) };
+      if (r.attestationObject) {
+        response.attestationObject = b64(r.attestationObject);
+        response.transports = r.getTransports?.() ?? [];
+      } else {
+        response.authenticatorData = b64(r.authenticatorData);
+        response.signature = b64(r.signature);
+        if (r.userHandle) response.userHandle = b64(r.userHandle);
+      }
+      return { id: c.id, rawId: b64(c.rawId), type: c.type, response, clientExtensionResults: {} };
+    }
+
+    const supported = () =>
+      typeof PublicKeyCredential !== "undefined" &&
+      "parseCreationOptionsFromJSON" in PublicKeyCredential &&
+      "parseRequestOptionsFromJSON" in PublicKeyCredential;
+
+    function show(me: Json) {
+      $("signed-out").hidden = me.signedIn;
+      $("signed-in").hidden = !me.signedIn;
+      if (me.signedIn) {
+        say(`Signed in as ${me.handle}. Searches here include your drafts and private papers.`);
+        $<HTMLInputElement>("q").focus();
+      } else if (!supported()) {
+        say("This browser can't use passkeys. Try a current Safari, Chrome, Edge or Firefox.");
+        $("signed-out").hidden = true;
+      } else {
+        say("Sign in to search your own papers, drafts included.");
+      }
+    }
+
+    // Ask the server who we are rather than trusting the finish answer: if
+    // the session cookie didn't arrive, searches would quietly stay anonymous.
+    async function confirm() {
+      const me = await api("me");
+      if (!me.signedIn) throw new Error("The passkey worked, but this browser didn't keep the sign-in. Allow cookies for this site and try again.");
+      show(me);
+    }
+
+    async function signIn() {
+      say("Waiting for your passkey…");
+      const options = await api("auth/login/begin", {});
+      const cred = await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey),
+      });
+      if (!cred) throw new Error("No passkey was chosen.");
+      await api("auth/login/finish", credentialJSON(cred as PublicKeyCredential));
+      await confirm();
+    }
+
+    async function enrol(code: string) {
+      say("Creating your passkey…");
+      const options = await api("auth/register/begin", { code });
+      const cred = await navigator.credentials.create({
+        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey),
+      });
+      if (!cred) throw new Error("No passkey was created.");
+      history.replaceState(null, "", location.pathname); // the code is used up
+      await api("auth/register/finish", credentialJSON(cred as PublicKeyCredential));
+      await confirm();
+    }
+
+    const failed = (err: unknown) => {
+      const e = err as Error;
+      // The person closed the passkey prompt.
+      if (e.name === "NotAllowedError" || e.name === "AbortError") say("Cancelled. Nothing changed.");
+      else say(e.message || "Something went wrong. Try again.");
+    };
+
+    async function search(q: string) {
+      const list = $("results");
+      list.classList.add("busy");
+      try {
+        const res = await api(`search?q=${encodeURIComponent(q)}&n=20`);
+        list.replaceChildren(...res.results.map(result));
+        if (!res.results.length) say(`Nothing matches “${q}”.`);
+      } catch (err) {
+        failed(err);
+      } finally {
+        list.classList.remove("busy");
+      }
+    }
+
+    function result(r: Json) {
+      const li = document.createElement("li");
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.className = "entry";
+      const h3 = document.createElement("h3");
+      h3.textContent = r.title;
+      const meta = document.createElement("p");
+      meta.className = "meta";
+      const state = document.createElement("span");
+      state.textContent = r.published ? "Published" : "Draft";
+      if (!r.published) state.className = "draft";
+      meta.append(state, ` · version ${r.version}${r.level ? ` · ${r.level}` : ""}`);
+      const why = document.createElement("p");
+      why.className = "why";
+      why.textContent = r.snippet;
+      summary.append(h3, meta, why);
+      const body = document.createElement("div");
+      body.className = "body";
+      details.append(summary, body);
+      details.addEventListener("toggle", async () => {
+        if (!details.open || body.textContent) return;
+        body.textContent = "Loading…";
+        try {
+          body.textContent = (await api(`papers/${r.paperId}`)).body;
+        } catch (err) {
+          body.textContent = (err as Error).message;
+        }
+      });
+      li.append(details);
+      return li;
+    }
+
+    $("sign-in").addEventListener("click", () => signIn().catch(failed));
+    $("enrol").addEventListener("submit", (e) => {
+      e.preventDefault();
+      enrol($<HTMLInputElement>("code").value).catch(failed);
+    });
+    $("mine").addEventListener("submit", (e) => {
+      e.preventDefault();
+      search($<HTMLInputElement>("q").value);
+    });
+    $("sign-out").addEventListener("click", async () => {
+      await api("auth/logout", {}).catch(() => {});
+      $("results").replaceChildren();
+      show({ signedIn: false });
+    });
+
+    // A link from `papersd invite` carries the code after #, which never
+    // reaches a server or a log. It is filled in, not sent: creating the
+    // passkey still takes a click.
+    const fromLink = new URLSearchParams(location.hash.slice(1)).get("code");
+    if (fromLink) $<HTMLInputElement>("code").value = fromLink;
+
+    api("me")
+      .then(show)
+      .catch(() => {
+        say("The paper store isn't answering right now. Try again later.");
+      });
+  </script>
+</Papers>

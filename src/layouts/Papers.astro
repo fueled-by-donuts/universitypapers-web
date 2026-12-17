@@ -65,8 +65,9 @@ const base = import.meta.env.BASE_URL;
         </div>
       ) : (
         <nav class="bar-nav" aria-label="Site">
-          <a href={`${base}papers/`} aria-current="page">Search</a>
+          <a href={`${base}papers/`} aria-current={path.startsWith("/account/") ? undefined : "page"}>Search</a>
           <a href={`${base}papers/#essays`}>Essays</a>
+          <a href={`${base}account/`} aria-current={path.startsWith("/account/") ? "page" : undefined}>Your papers</a>
         </nav>
       )}
     </header>
