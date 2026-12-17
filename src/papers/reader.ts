@@ -1,6 +1,6 @@
 import {
   paper,
-  citedBy,
+  citing,
   byIds,
   byline,
   cite,
@@ -8,6 +8,7 @@ import {
   type Paper,
 } from "./openalex";
 import { fullText, type Article } from "./jats";
+import { Graph } from "./graph";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -166,7 +167,16 @@ function actions(p: Paper, readable: boolean): HTMLElement {
   return row;
 }
 
-function shelf(title: string, papers: Paper[]): HTMLElement | null {
+/** Surname of the first author, for ordering a reference list the way a bibliography is. */
+const surname = (p: Paper) =>
+  (p.authors[0]?.name.split(" ").pop() ?? "").toLowerCase();
+
+function shelf(
+  title: string,
+  papers: Paper[],
+  note = "",
+  id = ""
+): HTMLElement | null {
   if (!papers.length) return null;
   const list = el("ul", "shelf");
   for (const p of papers) {
@@ -181,7 +191,27 @@ function shelf(title: string, papers: Paper[]): HTMLElement | null {
       )
     );
   }
-  return el("section", "more", el("h2", "", title), list);
+  const sec = el(
+    "section",
+    "more",
+    el("h2", "", title),
+    ...(note ? [el("p", "shelf-note", note)] : []),
+    list
+  );
+  if (id) sec.id = id;
+  return sec;
+}
+
+/** Points each JATS reference that OpenAlex also knows at its reader page by OpenAlex ID instead of DOI. */
+function linkReferences(list: HTMLElement, refs: Paper[]) {
+  const byDoi = new Map(
+    refs.filter((r) => r.doi).map((r) => [r.doi.toLowerCase(), r.id])
+  );
+  for (const a of list.querySelectorAll<HTMLAnchorElement>("a.ref-open")) {
+    const doi = new URL(a.href).searchParams.get("id")?.replace(/^doi:/, "");
+    const w = doi && byDoi.get(doi.toLowerCase());
+    if (w) a.href = "/papers/read/?id=" + w;
+  }
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -205,9 +235,27 @@ export async function open() {
       out(BASE + "papers/", "Search for one")
     );
 
+  // The neighbours start with the paper, not after it: citing papers need only the ID,
+  // the reference list only the paper's record, and neither waits on the full text.
+  const pending = paper(id);
+  const known = /^W\d+$/i.test(id) ? id.toUpperCase() : "";
+  const later = (known ? Promise.resolve(known) : pending.then((p) => p.id)).then(
+    (w) => citing(w)
+  );
+  const earlier = pending.then((p) => byIds(p.references));
+  const graph = new Graph();
+  later.then(
+    (r) => graph.side("cited", r.papers, r.total),
+    () => graph.side("cited", null)
+  );
+  earlier.then(
+    (r) => graph.side("cites", byCitations(r), r.length),
+    () => graph.side("cites", null)
+  );
+
   let p: Paper;
   try {
-    p = await paper(id);
+    p = await pending;
   } catch {
     return fail(
       "This paper didn't open",
@@ -218,6 +266,7 @@ export async function open() {
     );
   }
   document.title = `${p.title} · Papers`;
+  graph.centre(p);
 
   let full: Article | null = null;
   if (p.pmcid) {
@@ -228,7 +277,8 @@ export async function open() {
       front(p),
       actions(p, true),
       early,
-      el("p", "loading", "Typesetting the full text…")
+      el("p", "loading", "Typesetting the full text…"),
+      graph.el
     );
     full = await fullText(p.pmcid);
   }
@@ -260,10 +310,11 @@ export async function open() {
       )
     );
   }
-  sheet.replaceChildren(front(p), actions(p, !!full), text);
+  sheet.replaceChildren(front(p), actions(p, !!full), text, graph.el);
   sheet.setAttribute("aria-busy", "false");
 
   if (full && full.toc.length > 1) {
+    full.toc.push({ id: graph.el.id, text: "Connections" });
     toc.querySelector("ol")!.replaceChildren(
       ...full.toc.map((t) => {
         const a = el("a", "", t.text);
@@ -279,13 +330,35 @@ export async function open() {
       .getElementById(decodeURIComponent(location.hash.slice(1)))
       ?.scrollIntoView();
 
-  const [refs, later] = await Promise.allSettled([
-    byIds(p.references),
-    p.cited ? citedBy(p.id) : Promise.resolve([]),
-  ]);
-  for (const s of [
-    shelf("It builds on", refs.status === "fulfilled" ? refs.value : []),
-    shelf("It led to", later.status === "fulfilled" ? later.value : []),
-  ])
+  const [refs, cites] = await Promise.allSettled([earlier, later]);
+  const listed = refs.status === "fulfilled" ? refs.value : [];
+  if (full?.references) linkReferences(full.references, listed);
+  else {
+    const missing = p.references.length - listed.length;
+    const s = shelf(
+      "References",
+      [...listed].sort(
+        (a, b) =>
+          surname(a).localeCompare(surname(b)) || (a.year ?? 0) - (b.year ?? 0)
+      ),
+      missing > 0
+        ? `${missing.toLocaleString("en")} more ${missing === 1 ? "reference isn't" : "references aren't"} listed in the index.`
+        : "",
+      "references"
+    );
     if (s) sheet.append(s);
+  }
+  if (cites.status === "fulfilled") {
+    const { papers, total } = cites.value;
+    const s = shelf(
+      "Cited by",
+      papers,
+      total > papers.length
+        ? `The ${papers.length} most cited of ${total.toLocaleString("en")}.`
+        : ""
+    );
+    if (s) sheet.append(s);
+  }
 }
+
+const byCitations = (ps: Paper[]) => [...ps].sort((a, b) => b.cited - a.cited);

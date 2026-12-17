@@ -228,19 +228,31 @@ export async function paper(id: string): Promise<Paper> {
   );
 }
 
-export async function citedBy(id: string): Promise<Paper[]> {
+/** Enough to name, link and place a neighbouring paper; no abstract, so a page of them stays small. */
+const LINK_SELECT =
+  "id,doi,display_name,publication_year,type,primary_location,authorships,cited_by_count,biblio";
+
+/** The most-cited papers that cite this one, and how many cite it in all. */
+export async function citing(
+  id: string,
+  n = 20
+): Promise<{ total: number; papers: Paper[] }> {
   const d = await get(
-    `/works?filter=cites:${id}&sort=cited_by_count:desc&per-page=6&select=${SELECT}`
+    `/works?filter=cites:${id}&sort=cited_by_count:desc&per-page=${n}&select=${LINK_SELECT}`
   );
-  return d.results.map(toPaper);
+  return { total: d.meta.count, papers: d.results.map(toPaper) };
 }
 
+/** The papers in a reference list, 100 IDs to a request (the most OpenAlex ORs in one filter), up to 200. */
 export async function byIds(ids: string[]): Promise<Paper[]> {
-  if (!ids.length) return [];
-  const d = await get(
-    `/works?filter=openalex:${ids.slice(0, 50).join("|")}&sort=cited_by_count:desc&per-page=6&select=${SELECT}`
-  );
-  return d.results.map(toPaper);
+  const batches = [];
+  for (let i = 0; i < Math.min(ids.length, 200); i += 100)
+    batches.push(
+      get(
+        `/works?filter=openalex:${ids.slice(i, i + 100).join("|")}&per-page=100&select=${LINK_SELECT}`
+      )
+    );
+  return (await Promise.all(batches)).flatMap((d) => d.results.map(toPaper));
 }
 
 const TYPES: Record<string, string> = {
