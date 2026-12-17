@@ -1,0 +1,95 @@
+---
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/source-serif-4/opsz.css";
+import "@fontsource-variable/source-serif-4/opsz-italic.css";
+import "../styles/papers.css";
+
+interface Props { title: string; description: string; mode: "find" | "read"; query?: boolean }
+const { title, description, mode, query = false } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en" data-mode={mode} data-light="day">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%23FF5A1F%22/%3E%3C/svg%3E" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {!query && <link rel="canonical" href={url} />}
+    {query && <meta name="robots" content="noindex" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <script is:inline>
+      try {
+        const r = document.documentElement;
+        r.dataset.light = localStorage.getItem("papers-light") || "auto";
+        r.style.setProperty("--size", localStorage.getItem("papers-size") || "1");
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <a class="home" href="/papers/">University Papers</a>
+      {mode === "read" && (
+        <form class="bar-search" action="/papers/" role="search">
+          <input type="search" name="q" aria-label="Search papers" placeholder="Search papers" autocomplete="off" />
+        </form>
+      )}
+      {mode === "read" ? (
+        <div class="tools">
+          <button type="button" class="aa" aria-expanded="false" aria-controls="reading" aria-label="Text size and theme">Aa</button>
+          <div class="panel" id="reading" role="group" aria-label="Reading settings">
+            <div class="seg" role="group" aria-label="Text size">
+              <button type="button" data-size="0.9" class="s" aria-label="Small text">A</button>
+              <button type="button" data-size="1" class="m" aria-label="Medium text">A</button>
+              <button type="button" data-size="1.15" class="l" aria-label="Large text">A</button>
+            </div>
+            <div class="seg" role="group" aria-label="Theme">
+              <button type="button" data-theme="auto">Auto</button>
+              <button type="button" data-theme="day">Day</button>
+              <button type="button" data-theme="sepia">Sepia</button>
+              <button type="button" data-theme="night">Night</button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <nav class="bar-nav" aria-label="Site">
+          <a href="/papers/" aria-current="page">Search</a>
+          <a href="/papers/#essays">Essays</a>
+        </nav>
+      )}
+    </header>
+    <main id="main" tabindex="-1"><slot /></main>
+    {mode === "read" && (
+      <script>
+        const root = document.documentElement;
+        const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
+        const sizes = [...document.querySelectorAll<HTMLButtonElement>("[data-size]")];
+        const themes = [...document.querySelectorAll<HTMLButtonElement>("[data-theme]")];
+        const sync = () => {
+          const size = parseFloat(root.style.getPropertyValue("--size")) || 1;
+          const near = sizes.reduce((a, b) => (Math.abs(+b.dataset.size! - size) < Math.abs(+a.dataset.size! - size) ? b : a));
+          sizes.forEach((b) => b.setAttribute("aria-pressed", String(b === near)));
+          const theme = root.dataset.light;
+          themes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === theme)));
+        };
+        sizes.forEach((b) => b.addEventListener("click", () => { root.style.setProperty("--size", b.dataset.size!); store("papers-size", b.dataset.size!); sync(); }));
+        themes.forEach((b) => b.addEventListener("click", () => { root.dataset.light = b.dataset.theme!; store("papers-light", b.dataset.theme!); sync(); }));
+        sync();
+        // Phones: the controls fold into an "Aa" menu.
+        const tools = document.querySelector<HTMLElement>(".tools")!;
+        const aa = tools.querySelector<HTMLButtonElement>(".aa")!;
+        const set = (open: boolean) => { tools.classList.toggle("open", open); aa.setAttribute("aria-expanded", String(open)); };
+        aa.addEventListener("click", () => { const open = !tools.classList.contains("open"); set(open); if (open) tools.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus(); });
+        document.addEventListener("click", (e) => { if (!tools.contains(e.target as Node)) set(false); });
+        tools.addEventListener("keydown", (e) => { if (e.key === "Escape" && tools.classList.contains("open")) { set(false); aa.focus(); } });
+      </script>
+    )}
+  </body>
+</html>
