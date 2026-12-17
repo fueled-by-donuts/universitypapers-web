@@ -644,29 +644,29 @@ math {
 .m-switch { grid-column: 2; grid-row: 1 / span 3; align-self: end; text-transform: uppercase; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-decoration: none; padding: 10px 16px; border: 2px solid var(--frame); background: var(--panel); }
 #m-svg {
   display: block; width: 100%; height: min(78vh, 900px);
-  background: var(--sheet); border: 2px solid var(--frame);
+  background: var(--sheet); border: 1px solid var(--line);
   touch-action: none; cursor: grab; user-select: none;
 }
 #m-svg.m-drag { cursor: grabbing; }
-.m-hull { fill: var(--c); fill-opacity: 0.08; stroke: var(--c); stroke-opacity: 0.55; stroke-width: 2.5; }
-.m-membrane { fill: none; stroke: var(--c); stroke-opacity: 0.22; stroke-width: 1; }
-.m-gname { font: 600 13px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; fill: var(--soft); }
-.m-edge { stroke: var(--soft); stroke-opacity: 0.32; stroke-width: 1; }
-.m-cross { stroke-opacity: 0.1; marker-end: none; }
+.m-hull { fill: var(--c); fill-opacity: 0.14; stroke: var(--c); stroke-opacity: 0.85; stroke-width: 2; }
+.m-membrane { fill: none; stroke: var(--c); stroke-opacity: 0.3; stroke-width: 1; }
+.m-gname { font: 600 13px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; fill: var(--ink); }
+.m-edge { stroke: var(--ink); stroke-opacity: 0.28; stroke-width: 1; }
+.m-cross { stroke-opacity: 0.12; marker-end: none; }
 .m-focus .m-edge.on { marker-end: url(#m-arrow); }
 .m-node { cursor: pointer; outline: none; }
 .m-hit { fill: transparent; }
 .m-dot { fill: var(--c); stroke: var(--sheet); stroke-width: 2; }
-.m-shared .m-dot { fill: var(--sheet); stroke: var(--c); stroke-width: 3; }
+.m-shared .m-dot { fill: color-mix(in srgb, var(--c) 25%, var(--sheet)); stroke: var(--c); stroke-width: 3; }
 .m-label { font: 500 11px/1 var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; stroke-linejoin: round; opacity: 0; pointer-events: none; }
 .m-named .m-label { opacity: 0.85; }
 #m-svg > g { transition: opacity 0.12s; }
 .m-hulls, .m-edges line, .m-node { transition: opacity 0.12s; }
-.m-focus .m-node:not(.on) { opacity: 0.16; }
+.m-focus .m-node:not(.on) { opacity: 0.35; }
 .m-focus .m-node.on .m-label { opacity: 1; }
-.m-focus .m-edge { stroke-opacity: 0.06; }
+.m-focus .m-edge { stroke-opacity: 0.08; }
 .m-focus .m-edge.on { stroke: var(--orange); stroke-opacity: 1; stroke-width: 1.6; }
-.m-focus .m-hulls { opacity: 0.45; }
+.m-focus .m-hulls { opacity: 0.7; }
 .m-node:focus-visible .m-hit { stroke: var(--orange); stroke-width: 3; }
 .m-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 14px 0 6px; padding: 0; font-size: 14px; }
 .m-legend li { display: flex; align-items: center; gap: 6px; cursor: default; outline: none; }
@@ -683,4 +683,27 @@ math {
 .m-new { animation: m-in 0.35s 0.3s both; }
 .m-fade { animation: m-in 0.3s 0.4s both; }
 @keyframes m-in { from { opacity: 0; } }
+/* Dark grounds keep the quieter map: its colours already stand out there. */
+[data-mode="read"][data-light="night"] #m-svg { border: 2px solid var(--frame); }
+[data-mode="read"][data-light="night"] .m-hull { fill-opacity: 0.08; stroke-opacity: 0.55; stroke-width: 2.5; }
+[data-mode="read"][data-light="night"] .m-membrane { stroke-opacity: 0.22; }
+[data-mode="read"][data-light="night"] .m-gname { fill: var(--soft); }
+[data-mode="read"][data-light="night"] .m-edge { stroke: var(--soft); stroke-opacity: 0.32; }
+[data-mode="read"][data-light="night"] .m-cross { stroke-opacity: 0.1; }
+[data-mode="read"][data-light="night"] .m-shared .m-dot { fill: var(--sheet); }
+[data-mode="read"][data-light="night"] .m-focus .m-node:not(.on) { opacity: 0.16; }
+[data-mode="read"][data-light="night"] .m-focus .m-edge { stroke-opacity: 0.06; }
+[data-mode="read"][data-light="night"] .m-focus .m-hulls { opacity: 0.45; }
+@media (prefers-color-scheme: dark) {
+  [data-mode="read"][data-light="auto"] #m-svg { border: 2px solid var(--frame); }
+  [data-mode="read"][data-light="auto"] .m-hull { fill-opacity: 0.08; stroke-opacity: 0.55; stroke-width: 2.5; }
+  [data-mode="read"][data-light="auto"] .m-membrane { stroke-opacity: 0.22; }
+  [data-mode="read"][data-light="auto"] .m-gname { fill: var(--soft); }
+  [data-mode="read"][data-light="auto"] .m-edge { stroke: var(--soft); stroke-opacity: 0.32; }
+  [data-mode="read"][data-light="auto"] .m-cross { stroke-opacity: 0.1; }
+  [data-mode="read"][data-light="auto"] .m-shared .m-dot { fill: var(--sheet); }
+  [data-mode="read"][data-light="auto"] .m-focus .m-node:not(.on) { opacity: 0.16; }
+  [data-mode="read"][data-light="auto"] .m-focus .m-edge { stroke-opacity: 0.06; }
+  [data-mode="read"][data-light="auto"] .m-focus .m-hulls { opacity: 0.45; }
+}
 @media (prefers-reduced-motion: reduce) { .m-move { transition: none; } .m-new, .m-fade { animation: none; } }
