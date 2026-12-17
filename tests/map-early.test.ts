@@ -25,7 +25,10 @@ Object.assign(globalThis, {
   window: globalThis,
   sessionStorage: { getItem: () => null, setItem: () => {} },
   fetch: async (u: string) => (fetched.push(u), ok),
+  location: { pathname: "/test/", search: "" },
 });
+// openalex.ts reads its constants from the search page's head script; load it first.
+vm.runInThisContext(readFileSync(new URL("../src/papers/early.js", import.meta.url), "utf8"));
 const { mapSearch } = await import("../src/papers/openalex.ts");
 const { readQuery } = await import("../src/papers/map.ts");
 

@@ -6,6 +6,7 @@ interface Early {
   THIS_YEAR: number;
   DOI: RegExp;
   read(search: string): Query;
+  filters(s: Query, withYears?: boolean): string;
   searchPath(s: Query): string;
   yearsPath(s: Query): string;
   take(path: string): Promise<Response> | undefined;
@@ -341,7 +342,7 @@ function toMapPaper(w: any): MapPaper {
 /** The first `n` results of a search, with their reference lists. */
 export async function mapSearch(s: Query, n = 50): Promise<MapPaper[]> {
   const d = await get(
-    `/works?search=${encodeURIComponent(s.q)}${filters(s)}&per-page=${n}&select=${MAP_SELECT}`
+    `/works?search=${encodeURIComponent(s.q)}${early.filters(s)}&per-page=${n}&select=${MAP_SELECT}`
   );
   return d.results.map(toMapPaper);
 }
