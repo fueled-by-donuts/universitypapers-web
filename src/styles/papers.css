@@ -648,7 +648,8 @@ math {
   touch-action: none; cursor: grab; user-select: none;
 }
 #m-svg.m-drag { cursor: grabbing; }
-.m-hull { fill: var(--c); fill-opacity: 0.07; stroke: var(--c); stroke-opacity: 0.45; stroke-width: 1.5; }
+.m-hull { fill: var(--c); fill-opacity: 0.08; stroke: var(--c); stroke-opacity: 0.55; stroke-width: 2.5; }
+.m-membrane { fill: none; stroke: var(--c); stroke-opacity: 0.22; stroke-width: 1; }
 .m-gname { font: 600 13px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; fill: var(--soft); }
 .m-edge { stroke: var(--soft); stroke-opacity: 0.32; stroke-width: 1; }
 .m-cross { stroke-opacity: 0.1; marker-end: none; }

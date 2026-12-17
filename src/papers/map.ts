@@ -182,6 +182,7 @@ function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): 
     if (!h.n) return;
     hullG.append(
       svg("path", { d: h.d, class: `m-hull s${g}`, "data-g": g }),
+      svg("path", { d: h.inner, class: `m-membrane s${g}` }),
       svg("text", { x: h.lx.toFixed(1), y: h.ly.toFixed(1), class: "m-gname", "text-anchor": "middle" }, g < SLOTS ? names[g] : "Other")
     );
   });
