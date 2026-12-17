@@ -6,6 +6,7 @@ interface Early {
   THIS_YEAR: number;
   DOI: RegExp;
   read(search: string): Query;
+  filters(s: Query, withYears?: boolean): string;
   searchPath(s: Query): string;
   yearsPath(s: Query): string;
   take(path: string): Promise<Response> | undefined;
@@ -68,7 +69,11 @@ async function get(path: string): Promise<any> {
   } catch {
     /* storage is blocked or full: go to the network */
   }
-  const res = await (early.take(path) ?? fetch(API + path));
+  // A head script may have started this exact request already; take it, once.
+  const started: Map<string, Promise<Response>> | undefined = (window as any).__papersStarted;
+  const head = started?.get(path);
+  started?.delete(path);
+  const res = await (early.take(path) ?? head ?? fetch(API + path));
   if (res.status === 429) throw new LimitError();
   if (!res.ok) throw new Error(`OpenAlex answered ${res.status}`);
   const data = await res.json();
@@ -228,19 +233,31 @@ export async function paper(id: string): Promise<Paper> {
   );
 }
 
-export async function citedBy(id: string): Promise<Paper[]> {
+/** Enough to name, link and place a neighbouring paper; no abstract, so a page of them stays small. */
+const LINK_SELECT =
+  "id,doi,display_name,publication_year,type,primary_location,authorships,cited_by_count,biblio";
+
+/** The most-cited papers that cite this one, and how many cite it in all. */
+export async function citing(
+  id: string,
+  n = 20
+): Promise<{ total: number; papers: Paper[] }> {
   const d = await get(
-    `/works?filter=cites:${id}&sort=cited_by_count:desc&per-page=6&select=${SELECT}`
+    `/works?filter=cites:${id}&sort=cited_by_count:desc&per-page=${n}&select=${LINK_SELECT}`
   );
-  return d.results.map(toPaper);
+  return { total: d.meta.count, papers: d.results.map(toPaper) };
 }
 
+/** The papers in a reference list, 100 IDs to a request (the most OpenAlex ORs in one filter), up to 200. */
 export async function byIds(ids: string[]): Promise<Paper[]> {
-  if (!ids.length) return [];
-  const d = await get(
-    `/works?filter=openalex:${ids.slice(0, 50).join("|")}&sort=cited_by_count:desc&per-page=6&select=${SELECT}`
-  );
-  return d.results.map(toPaper);
+  const batches = [];
+  for (let i = 0; i < Math.min(ids.length, 200); i += 100)
+    batches.push(
+      get(
+        `/works?filter=openalex:${ids.slice(i, i + 100).join("|")}&per-page=100&select=${LINK_SELECT}`
+      )
+    );
+  return (await Promise.all(batches)).flatMap((d) => d.results.map(toPaper));
 }
 
 const TYPES: Record<string, string> = {
@@ -285,4 +302,56 @@ export function cite(p: Paper): string {
     : "";
   const title = /[.?!]$/.test(p.title) ? p.title : p.title + ".";
   return `${who ? who + (who.endsWith(".") ? "" : ".") + " " : ""}(${p.year ?? "n.d."}). ${title}${where}${p.doi ? ` https://doi.org/${p.doi}` : ""}`;
+}
+
+/* ---- The map: search results, the papers they share in their references, and the links between them ---- */
+
+export interface MapPaper {
+  id: string;
+  title: string;
+  year: number | null;
+  /** First author's family name. */
+  author: string;
+  cited: number;
+  /** OpenAlex subfield of the primary topic, e.g. "Cognitive Neuroscience". */
+  group: string;
+  refs: string[];
+}
+
+/** Only what the map draws: no abstract or locations, so 50 results stay small. */
+const MAP_SELECT =
+  "id,display_name,publication_year,authorships,cited_by_count,primary_topic,referenced_works";
+
+const shortId = (u: string) => String(u).split("/").pop()!;
+
+function toMapPaper(w: any): MapPaper {
+  const first = w.authorships?.[0];
+  return {
+    id: shortId(w.id),
+    title: plain(w.display_name) || "Untitled",
+    year: w.publication_year ?? null,
+    author: plain(first?.author?.display_name || first?.raw_author_name)
+      .split(" ")
+      .pop()!,
+    cited: w.cited_by_count ?? 0,
+    group: w.primary_topic?.subfield?.display_name ?? "",
+    refs: (w.referenced_works ?? []).map(shortId),
+  };
+}
+
+/** The first `n` results of a search, with their reference lists. */
+export async function mapSearch(s: Query, n = 50): Promise<MapPaper[]> {
+  const d = await get(
+    `/works?search=${encodeURIComponent(s.q)}${early.filters(s)}&per-page=${n}&select=${MAP_SELECT}`
+  );
+  return d.results.map(toMapPaper);
+}
+
+/** Up to 100 papers by OpenAlex ID, in one request. */
+export async function mapWorks(ids: string[]): Promise<MapPaper[]> {
+  if (!ids.length) return [];
+  const d = await get(
+    `/works?filter=openalex:${ids.slice(0, 100).join("|")}&per-page=100&select=${MAP_SELECT}`
+  );
+  return d.results.map(toMapPaper);
 }

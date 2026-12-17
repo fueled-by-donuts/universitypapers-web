@@ -1,6 +1,6 @@
 import {
   paper,
-  citedBy,
+  citing,
   byIds,
   byline,
   cite,
@@ -8,6 +8,7 @@ import {
   type Paper,
 } from "./openalex";
 import { fullText, type Article } from "./jats";
+import { Graph } from "./graph";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -163,10 +164,61 @@ function actions(p: Paper, readable: boolean): HTMLElement {
     }, 1800);
   });
   row.append(copy);
+  const graph = el("a", "", "Connections ↓");
+  graph.href = "#connections";
+  row.append(graph);
   return row;
 }
 
-function shelf(title: string, papers: Paper[]): HTMLElement | null {
+/**
+ * Pointing at a link to another paper for a moment fetches that paper and its most-cited citers
+ * into the session cache, so the hop opens from cache. References wait for the paper's record,
+ * so they are left to the page itself; that keeps a hover to two requests.
+ */
+function prefetch() {
+  if ((navigator as any).connection?.saveData) return;
+  const done = new Set<string>();
+  let timer = 0;
+  const target = (e: Event) =>
+    (e.target as Element | null)?.closest?.<Element>(
+      'a[href*="papers/read/?id=W"]'
+    );
+  const start = (e: Event) => {
+    const a = target(e);
+    if (!a) return;
+    const id = new URL(a.getAttribute("href")!, location.href).searchParams.get("id")!;
+    if (done.has(id) || id === new URLSearchParams(location.search).get("id"))
+      return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      done.add(id);
+      paper(id).catch(() => {});
+      citing(id).catch(() => {});
+    }, 90);
+  };
+  const stop = (e: Event) => {
+    if (target(e)) clearTimeout(timer);
+  };
+  document.addEventListener("pointerover", start);
+  // Keyboard focus only: a click focuses the link too, and that hop is already under way.
+  document.addEventListener("focusin", (e) => {
+    if ((e.target as Element).matches?.(":focus-visible")) start(e);
+  });
+  document.addEventListener("pointerout", stop);
+  // A click inside the delay is a navigation already; a prefetch then would only double the request.
+  document.addEventListener("pointerdown", () => clearTimeout(timer));
+}
+
+/** Surname of the first author, for ordering a reference list the way a bibliography is. */
+const surname = (p: Paper) =>
+  (p.authors[0]?.name.split(" ").pop() ?? "").toLowerCase();
+
+function shelf(
+  title: string,
+  papers: Paper[],
+  note = "",
+  id = ""
+): HTMLElement | null {
   if (!papers.length) return null;
   const list = el("ul", "shelf");
   for (const p of papers) {
@@ -181,7 +233,27 @@ function shelf(title: string, papers: Paper[]): HTMLElement | null {
       )
     );
   }
-  return el("section", "more", el("h2", "", title), list);
+  const sec = el(
+    "section",
+    "more",
+    el("h2", "", title),
+    ...(note ? [el("p", "shelf-note", note)] : []),
+    list
+  );
+  if (id) sec.id = id;
+  return sec;
+}
+
+/** Points each JATS reference that OpenAlex also knows at its reader page by OpenAlex ID instead of DOI. */
+function linkReferences(list: HTMLElement, refs: Paper[]) {
+  const byDoi = new Map(
+    refs.filter((r) => r.doi).map((r) => [r.doi.toLowerCase(), r.id])
+  );
+  for (const a of list.querySelectorAll<HTMLAnchorElement>("a.ref-open")) {
+    const doi = new URL(a.href).searchParams.get("id")?.replace(/^doi:/, "");
+    const w = doi && byDoi.get(doi.toLowerCase());
+    if (w) a.href = BASE + "papers/read/?id=" + w;
+  }
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -205,9 +277,29 @@ export async function open() {
       out(BASE + "papers/", "Search for one")
     );
 
+  prefetch();
+  // The neighbours start with the paper, not after it: citing papers need only the ID,
+  // the reference list only the paper's record, and neither waits on the full text.
+  const pending = paper(id);
+  const known = /^W\d+$/i.test(id) ? id.toUpperCase() : "";
+  const later = (known ? Promise.resolve(known) : pending.then((p) => p.id)).then(
+    (w) => citing(w)
+  );
+  const earlier = pending.then((p) => byIds(p.references));
+  const graph = new Graph();
+  later.then(
+    (r) => graph.side("cited", r.papers, r.total),
+    () => graph.side("cited", null)
+  );
+  earlier.then(
+    async (r) =>
+      graph.side("cites", byCitations(r), (await pending).references.length),
+    () => graph.side("cites", null)
+  );
+
   let p: Paper;
   try {
-    p = await paper(id);
+    p = await pending;
   } catch {
     return fail(
       "This paper didn't open",
@@ -218,6 +310,7 @@ export async function open() {
     );
   }
   document.title = `${p.title} · Papers`;
+  graph.centre(p);
 
   let full: Article | null = null;
   if (p.pmcid) {
@@ -228,7 +321,8 @@ export async function open() {
       front(p),
       actions(p, true),
       early,
-      el("p", "loading", "Typesetting the full text…")
+      el("p", "loading", "Typesetting the full text…"),
+      graph.el
     );
     full = await fullText(p.pmcid);
   }
@@ -260,10 +354,11 @@ export async function open() {
       )
     );
   }
-  sheet.replaceChildren(front(p), actions(p, !!full), text);
+  sheet.replaceChildren(front(p), actions(p, !!full), text, graph.el);
   sheet.setAttribute("aria-busy", "false");
 
   if (full && full.toc.length > 1) {
+    full.toc.push({ id: graph.el.id, text: "Connections" });
     toc.querySelector("ol")!.replaceChildren(
       ...full.toc.map((t) => {
         const a = el("a", "", t.text);
@@ -279,13 +374,42 @@ export async function open() {
       .getElementById(decodeURIComponent(location.hash.slice(1)))
       ?.scrollIntoView();
 
-  const [refs, later] = await Promise.allSettled([
-    byIds(p.references),
-    p.cited ? citedBy(p.id) : Promise.resolve([]),
-  ]);
-  for (const s of [
-    shelf("It builds on", refs.status === "fulfilled" ? refs.value : []),
-    shelf("It led to", later.status === "fulfilled" ? later.value : []),
-  ])
+  const [refs, cites] = await Promise.allSettled([earlier, later]);
+  const listed = refs.status === "fulfilled" ? refs.value : [];
+  if (full?.references) linkReferences(full.references, listed);
+  else {
+    // byIds fetches the first 200; of those, OpenAlex may not return every ID.
+    const unfetched = Math.max(0, p.references.length - 200);
+    const missing = p.references.length - unfetched - listed.length;
+    const s = shelf(
+      "References",
+      [...listed].sort(
+        (a, b) =>
+          surname(a).localeCompare(surname(b)) || (a.year ?? 0) - (b.year ?? 0)
+      ),
+      [
+        missing > 0 &&
+          `${missing.toLocaleString("en")} more ${missing === 1 ? "reference isn't" : "references aren't"} listed in the index.`,
+        unfetched > 0 &&
+          `The last ${unfetched.toLocaleString("en")} aren't shown here.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      "references"
+    );
     if (s) sheet.append(s);
+  }
+  if (cites.status === "fulfilled") {
+    const { papers, total } = cites.value;
+    const s = shelf(
+      "Cited by",
+      papers,
+      total > papers.length
+        ? `The ${papers.length} most cited of ${total.toLocaleString("en")}.`
+        : ""
+    );
+    if (s) sheet.append(s);
+  }
 }
+
+const byCitations = (ps: Paper[]) => [...ps].sort((a, b) => b.cited - a.cited);

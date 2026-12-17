@@ -153,6 +153,7 @@ const classics = [
 
   <div id="results" hidden>
     <p id="status" role="status"></p>
+    <a id="to-map" class="m-switch to-map" href={`${base}papers/map/`}>Map view</a>
     <figure id="years" hidden>
       <div class="bars"></div>
       <figcaption><span></span><span></span></figcaption>
@@ -181,6 +182,7 @@ const classics = [
       type Paper,
       type Query,
     } from "../../papers/openalex";
+    import { prefetchMap } from "../../papers/map";
 
     const $ = <T extends HTMLElement>(s: string) =>
       document.querySelector<T>(s)!;
@@ -330,6 +332,7 @@ const classics = [
       try {
         const r = await search(s);
         if (me !== run) return;
+        $<HTMLAnchorElement>("#to-map").href = import.meta.env.BASE_URL + "papers/map/" + location.search;
         status.textContent = r.total
           ? `${n(r.total)} ${r.total === 1 ? "paper" : "papers"}`
           : "Nothing matched. Try fewer words, or remove a filter.";
@@ -379,6 +382,10 @@ const classics = [
         })
       );
     }
+    // Warm the map's data when the pointer or focus heads for "Map view".
+    const toMap = $<HTMLAnchorElement>("#to-map");
+    const warm = () => { const s = read(); if (s.q) prefetchMap(s); };
+    for (const ev of ["pointerenter", "focus", "touchstart"]) toMap.addEventListener(ev, warm, { passive: true });
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       submit();

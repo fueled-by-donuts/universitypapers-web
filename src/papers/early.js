@@ -70,7 +70,7 @@
     return r;
   }
 
-  window.papersEarly = { API, SELECT, OPEN_LICENSES, THIS_YEAR, DOI, read, searchPath, yearsPath, take };
+  window.papersEarly = { API, SELECT, OPEN_LICENSES, THIS_YEAR, DOI, read, filters, searchPath, yearsPath, take };
 
   if (location.pathname !== "/papers/") return;
   const s = read(location.search);
