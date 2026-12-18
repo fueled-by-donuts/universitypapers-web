@@ -119,6 +119,8 @@ export class Graph {
     const W = this.width || Math.round(this.box.clientWidth);
     if (!p || !W) return;
     this.width = W;
+    // The nodes are about to be replaced, so a highlight or title box from before would be stale.
+    this.focus(null);
     const phone = W < 560;
     this.el.classList.toggle("g-narrow", phone);
     const rowH = phone ? 32 : 34;
@@ -130,7 +132,7 @@ export class Graph {
     const rows = Math.max(
       refs.length,
       cites.length,
-      loading("cites") || loading("cited") ? PER_SIDE : 1
+      loading("cites") || loading("cited") ? PER_SIDE : 3
     );
     const H = HEAD + rows * rowH + 12;
     const colW = Math.round(W * (phone ? 0.42 : 0.34));
@@ -138,7 +140,7 @@ export class Graph {
     const midY = HEAD + (rows * rowH) / 2;
     const bridge = phone
       ? { x: W / 2 - 7, w: 14, y: HEAD + rows * rowH * 0.2, h: rows * rowH * 0.6 }
-      : { x: colW + 28, w: W - 2 * colW - 56, y: midY - 22, h: 44 };
+      : { x: colW + 20, w: W - 2 * colW - 40, y: midY - 22, h: 44 };
 
     const spots = new Map<string, Spot>();
     const nodes = svg("g", { class: "g-nodes" });
@@ -205,8 +207,10 @@ export class Graph {
       );
     };
 
-    const total = (s: Side) =>
-      s in this.got ? ` · ${(this.got[s]?.total ?? 0).toLocaleString("en")}` : "";
+    const total = (s: Side) => {
+      const g = this.got[s];
+      return g ? ` · ${g.total.toLocaleString("en")}` : "";
+    };
     const head = svg(
       "g",
       { class: "g-heads" },
@@ -249,6 +253,8 @@ export class Graph {
       if (t) root.append(t);
     }
     this.box.replaceChildren(root);
+    const me = centre.querySelector<SVGTextElement>(".g-me")!;
+    if (!phone && me.getComputedTextLength() > bridge.w - 12) me.textContent = "This paper";
 
     // Labels are measured once they are in the page: long surnames are cut to fit the column,
     // and curves start where each label ends.
