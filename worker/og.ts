@@ -3,11 +3,9 @@
 // pages with the preview tags filled in, and renders the card they point to.
 import { render, type Card } from "../og/card.ts";
 import { assets } from "./assets.ts";
-import { byline, cleanQuery, cleanWorkId, matchesOf, paperOf, type Fetcher, type Tags } from "./preview.ts";
+import { IMAGE, byline, cleanQuery, cleanWorkId, drawable, matchesOf, paperOf, type Fetcher, type Tags } from "./preview.ts";
 
 type Kind = "paper" | "search" | "map";
-export const IMAGE = /^\/og\/(paper|search|map)\.png$/;
-
 /** The PNG for /og/<kind>.png. A failed lookup gives the site card briefly, so it is retried soon. */
 export async function image(url: URL, get: Fetcher): Promise<{ png: Uint8Array; seconds: number }> {
   const kind = IMAGE.exec(url.pathname)![1] as Kind;
@@ -16,16 +14,18 @@ export async function image(url: URL, get: Fetcher): Promise<{ png: Uint8Array; 
   if (kind === "paper") {
     const id = cleanWorkId(url.searchParams.get("id"));
     const w = id && (await paperOf(get, id));
-    if (w) {
-      card = { kind: "paper", title: w.display_name!, byline: byline(w) };
+    const title = w && drawable(w.display_name!);
+    if (w && title) {
+      card = { kind: "paper", title, byline: drawable(byline(w)) ?? "" };
       seconds = 7 * 86400;
     }
   } else {
-    const q = cleanQuery(url.searchParams.get("q"));
+    const raw = cleanQuery(url.searchParams.get("q"));
+    const q = raw && drawable(raw);
     if (q) {
-      const m = await matchesOf(get, q);
+      const m = url.searchParams.has("filtered") ? null : await matchesOf(get, raw);
       card = { kind: "query", label: kind === "map" ? "Map" : "Search", q, total: m?.total ?? null, fields: m?.fields ?? [] };
-      if (!m) seconds = 60;
+      if (!m && !url.searchParams.has("filtered")) seconds = 60;
     }
   }
   if (!card) return { png: await render({ kind: "site" }, assets), seconds: 60 };

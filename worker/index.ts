@@ -4,8 +4,8 @@
 // with OPENALEX_KEY when that secret is set. Anything but a 200 is passed through uncached;
 // on a 429 the browser retries OpenAlex directly, on the visitor's own budget.
 
-import { IMAGE, image, withTags } from "./og.ts";
-import { tagsFor } from "./preview.ts";
+import { image, withTags } from "./og.ts";
+import { IMAGE, imageKey, tagsFor } from "./preview.ts";
 
 interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -59,19 +59,22 @@ export default {
       return Promise.race([get, new Promise<Response>((_, no) => setTimeout(() => no(new Error("slow")), LOOKUP_MS))]);
     };
 
-    if (req.method === "GET" && IMAGE.test(url.pathname)) {
+    const read = req.method === "GET" || req.method === "HEAD";
+    if (read && IMAGE.test(url.pathname)) {
       const cache = (caches as unknown as { default: Cache }).default;
-      const key = new Request(url.toString());
+      const key = new Request(imageKey(url));
       const hit = await cache.match(key);
       if (hit) return hit;
-      const { png, seconds } = await image(url, (p) => oa(p, url.origin, env, ctx));
+      const { png, seconds } = await image(new URL(key.url), (p) => oa(p, url.origin, env, ctx));
       const res = new Response(png as unknown as BodyInit, { headers: { "content-type": "image/png", "cache-control": `public, max-age=${seconds}` } });
       ctx.waitUntil(cache.put(key, res.clone()));
       return res;
     }
 
-    if (req.method === "GET" && PREVIEW_PAGES.test(url.pathname)) {
+    if (read && PREVIEW_PAGES.test(url.pathname)) {
       const page = await env.ASSETS.fetch(req);
+      // A browser opens the page as it is: the preview tags are for crawlers, and a paper's title costs a lookup.
+      if (req.headers.has("sec-fetch-mode")) return page;
       if (!page.ok || !(page.headers.get("content-type") ?? "").includes("text/html")) return page;
       const tags = await tagsFor(url, within);
       return tags ? withTags(page, tags) : page;

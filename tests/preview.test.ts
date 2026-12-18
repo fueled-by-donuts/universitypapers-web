@@ -9,6 +9,7 @@ test("cleanQuery keeps one short line and drops empties", () => {
   assert.equal(cleanQuery("  quantum \n\t error   correction "), "quantum error correction");
   assert.equal(cleanQuery("   "), null);
   assert.equal(cleanQuery(null), null);
+  assert.equal(cleanQuery("</title><script>"), "/title script");
   assert.equal(cleanQuery("x".repeat(500))!.length, 120);
 });
 
@@ -31,9 +32,9 @@ const no = async () => new Response("", { status: 500 });
 
 test("a search page's tags carry the query, escaped, and point at its own card", async () => {
   const t = await tagsFor(new URL(`${origin}/papers/map/?q=a%26b%22%3Cx`), no);
-  assert.equal(t!.title, 'a&b"<x · Map · University Papers');
-  assert.equal(t!.image, `${origin}/og/map.png?q=a%26b%22%3Cx`);
-  assert.equal(t!.url, `${origin}/papers/map/?q=a%26b%22%3Cx`);
+  assert.equal(t!.title, 'a&b" x · Map · University Papers');
+  assert.equal(t!.image, `${origin}/og/map.png?q=a%26b%22%20x`);
+  assert.equal(t!.url, `${origin}/papers/map/?q=a%26b%22+x`);
 });
 
 test("pages without a query or paper are left alone", async () => {
@@ -59,4 +60,36 @@ test("pack never overlaps or leaves its box", () => {
     assert.ok(a.x - a.r >= 0 && a.y - a.r >= 0 && a.x + a.r <= 480 && a.y + a.r <= 430);
     for (const b of c.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r);
   }
+});
+
+import { drawable, filtered, imageKey, keep, plain } from "../worker/preview.ts";
+
+test("plain strips markup and entities from titles", () => {
+  assert.equal(plain("CO<sub>2</sub> capture &amp; <i>storage</i>"), "CO2 capture & storage");
+});
+
+test("drawable drops what the Latin fonts cannot draw, and gives up on mostly foreign text", () => {
+  assert.equal(drawable("Quantum ✨ codes"), "Quantum codes");
+  assert.equal(drawable("量子誤り訂正"), null);
+  assert.equal(drawable("Café – naïve"), "Café – naïve");
+});
+
+test("a shared link keeps its settings in a fixed order and drops the rest", () => {
+  const p = new URLSearchParams("utm=x&to=2020&q=%20a%20b&view=timeline&free=");
+  assert.equal(keep(p), "?q=a+b&free=&to=2020&view=timeline");
+  assert.equal(filtered(p), true);
+  assert.equal(filtered(new URLSearchParams("q=a&sort=cited")), false);
+});
+
+test("image requests with junk parameters share one cache key", () => {
+  const k = (s: string) => imageKey(new URL(`${origin}/og/map.png${s}`));
+  assert.equal(k("?q=a%20%20b&junk=1"), k("?junk=2&q=a+b"));
+  assert.equal(k("?q="), `${origin}/og/map.png`);
+  assert.equal(imageKey(new URL(`${origin}/og/paper.png?id=bad`)), `${origin}/og/paper.png`);
+});
+
+test("a filtered search's image is a different card from the unfiltered one", async () => {
+  const t = await tagsFor(new URL(`${origin}/papers/?q=a&free=`), no);
+  assert.match(t!.image, /filtered=1$/);
+  assert.equal(t!.url, `${origin}/papers/?q=a&free=`);
 });
