@@ -3,13 +3,20 @@
   "name": "universitypapers-site",
   "account_id": "a359d76b5272b3736604d8298f0f9610",
   "compatibility_date": "2026-11-01",
-  // `npm run build` writes ./dist, served at the edge. The Worker runs first only for /oa/*,
-  // the cached OpenAlex proxy; every other path is a static asset.
+  // `npm run build` writes ./dist, served at the edge. The Worker runs first for /oa/* (the cached
+  // OpenAlex proxy) and for the pages and images whose link preview depends on the query string;
+  // every other path is a static asset.
   "main": "./worker/index.ts",
+  // The preview card's fonts are bundled as raw bytes; .wasm is bundled as a compiled module by default.
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/oa/*"],
+    "run_worker_first": [
+      "/oa/*",
+      "/og/paper.png", "/og/search.png", "/og/map.png",
+      "/papers", "/papers/", "/papers/map", "/papers/map/", "/papers/read", "/papers/read/"
+    ],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
