@@ -1,6 +1,6 @@
 // What a link preview says about a search or a paper: the lookups and the tag values. No Worker-only
 // imports, so Node can test it.
-import type { Field } from "../og/card.ts";
+import { MAP_SELECT, RESULTS, keepShared, sharedRefs, toMapPaper, type MapPaper } from "../src/papers/mapdata.ts";
 
 export type Fetcher = (path: string) => Promise<Response>;
 
@@ -83,14 +83,24 @@ export async function paperOf(get: Fetcher, id: string): Promise<Work | null> {
   return w?.display_name && plain(w.display_name) ? { ...w, display_name: plain(w.display_name) } : null;
 }
 
-/** What a search matched, from one OpenAlex request: the total and its biggest fields. */
-export async function matchesOf(get: Fetcher, q: string): Promise<{ total: number; fields: Field[] } | null> {
-  const r = await json<{ meta?: { count?: number }; group_by?: { key_display_name: string; count: number }[] }>(
+/**
+ * The papers the map page draws for a search: its first results, then the papers several of them
+ * cite. Two OpenAlex requests, the same two the page makes. Null when the search finds nothing
+ * or OpenAlex does not answer.
+ */
+export async function mapOf(get: Fetcher, q: string): Promise<{ papers: MapPaper[]; results: number } | null> {
+  const found = await json<{ results?: unknown[] }>(
     get,
-    `/works?search=${encodeURIComponent(q)}&group_by=primary_topic.subfield.id&per-page=6`
+    `/works?search=${encodeURIComponent(q)}&per-page=${RESULTS}&select=${MAP_SELECT}`
   );
-  if (!r || typeof r.meta?.count !== "number") return null;
-  return { total: r.meta.count, fields: (r.group_by ?? []).map((g) => ({ name: g.key_display_name, count: g.count })) };
+  const results = (found?.results ?? []).map((w) => toMapPaper(w, plain));
+  if (!results.length) return null;
+  const ids = sharedRefs(results);
+  const more = ids.length
+    ? await json<{ results?: unknown[] }>(get, `/works?filter=openalex:${ids.join("|")}&per-page=100&select=${MAP_SELECT}`)
+    : null;
+  const shared = keepShared(results, (more?.results ?? []).map((w) => toMapPaper(w, plain)));
+  return { papers: results.concat(shared), results: results.length };
 }
 
 export interface Tags {

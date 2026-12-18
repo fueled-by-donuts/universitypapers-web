@@ -1,4 +1,6 @@
-import { mapSearch, mapWorks, type MapPaper, type Query } from "./openalex";
+import { mapSearch, mapWorks, type Query } from "./openalex";
+import { RESULTS, SLOTS, edgesOf, groupsOf, keepShared, radiusOf, sharedRefs, type MapPaper } from "./mapdata";
+export { groupsOf };
 import { layout } from "./layout";
 import { timeline } from "./timeline";
 
@@ -10,17 +12,6 @@ const viewOf = () => (new URLSearchParams(location.search).get("view") === "time
  * The results are drawn the moment they land; the shared references follow in one more request.
  */
 const NS = "http://www.w3.org/2000/svg";
-const RESULTS = 50;
-/** A reference has to be cited by this many results to join the map... */
-const SHARED = 2;
-const MAX_SHARED = 40;
-/** ...unless fewer than this many are: then references cited once fill in, most-cited first. */
-const MIN_SHARED = 15;
-/** A field smaller than this joins "Other"; one bigger than this share of the map splits by topic. */
-const MIN_GROUP = 3;
-const SPLIT_SHARE = 0.45;
-/** Seven named groups; everything else is "Other" (slot 8, grey). */
-const SLOTS = 7;
 const LABELS = 16;
 
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
@@ -59,23 +50,6 @@ const times: Record<string, number> = {};
 (window as any).__mapTimes = times;
 const mark = (k: string) => (times[k] = Math.round(performance.now()));
 
-/**
- * Each paper's group: its subfield, or its topic when one subfield would swallow the map
- * (a focused search puts most papers in one subfield). Groups too small to outline join "Other".
- */
-export function groupsOf(papers: MapPaper[]): string[] {
-  const tally = (keys: string[]) => {
-    const c = new Map<string, number>();
-    for (const k of keys) if (k) c.set(k, (c.get(k) ?? 0) + 1);
-    return c;
-  };
-  let keys = papers.map((p) => p.group);
-  const [big, n] = [...tally(keys)].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
-  if (n > papers.length * SPLIT_SHARE) keys = papers.map((p, i) => (keys[i] === big ? p.topic || big : keys[i]));
-  const count = tally(keys);
-  return keys.map((k) => ((count.get(k) ?? 0) >= MIN_GROUP ? k : ""));
-}
-
 /** Group names keep their colour for the life of the page while they stay on the map. */
 const slots = new Map<string, number>();
 function slotsFor(keys: string[]) {
@@ -92,41 +66,6 @@ function slotsFor(keys: string[]) {
   }
 }
 const slotName = (g: number) => [...slots].find(([, i]) => i === g)?.[0] ?? "Other";
-
-/**
- * The references several results have in common: the field's shared ground. When a search's
- * results share too few (books and essays list no references), the ones cited once fill in,
- * up to the 100 one request can fetch; `keepShared` then keeps the most-cited of them.
- */
-export function sharedRefs(results: MapPaper[]): string[] {
-  const inResults = new Set(results.map((p) => p.id));
-  const count = new Map<string, number>();
-  for (const p of results)
-    for (const r of new Set(p.refs)) if (!inResults.has(r)) count.set(r, (count.get(r) ?? 0) + 1);
-  const ranked = [...count].sort((a, b) => b[1] - a[1]);
-  const shared = ranked.filter(([, c]) => c >= SHARED);
-  if (shared.length >= MIN_SHARED) return shared.slice(0, MAX_SHARED).map(([id]) => id);
-  return ranked.slice(0, 100).map(([id]) => id);
-}
-
-/**
- * The fetched references to draw: the most widely shared first, then those cited by the results
- * the search ranked highest. Ranking ties by citations instead would favour generic methods papers
- * (a statistics handbook outranks the history it was used for).
- */
-function keepShared(results: MapPaper[], extra: MapPaper[]): MapPaper[] {
-  const count = new Map<string, number>(), rank = new Map<string, number>();
-  results.forEach((p, i) => {
-    for (const r of new Set(p.refs)) {
-      count.set(r, (count.get(r) ?? 0) + 1);
-      if (!rank.has(r)) rank.set(r, i);
-    }
-  });
-  const by = (m: Map<string, number>, id: string, none: number) => m.get(id) ?? none;
-  return extra
-    .sort((a, b) => by(count, b.id, 0) - by(count, a.id, 0) || by(rank, a.id, 1e9) - by(rank, b.id, 1e9) || b.cited - a.cited)
-    .slice(0, MAX_SHARED);
-}
 
 /**
  * Fetch a search's map data ahead of a visit, for the search page to call when the pointer heads
@@ -222,19 +161,12 @@ interface View {
 }
 
 function draw(papers: MapPaper[], inResults: Set<string>, before: View | null): View {
-  const index = new Map(papers.map((p, i) => [p.id, i]));
-  const edges: [number, number][] = [];
-  papers.forEach((p, i) => {
-    for (const r of new Set(p.refs)) {
-      const j = index.get(r);
-      if (j !== undefined && j !== i) edges.push([i, j]);
-    }
-  });
+  const edges = edgesOf(papers);
   const top = Math.max(1, ...papers.map((p) => p.cited));
   const keys = groupsOf(papers);
   slotsFor(keys);
   const nodes = papers.map((p, i) => ({
-    r: 5 + 13 * Math.sqrt(Math.log10(1 + p.cited) / Math.log10(1 + top)),
+    r: radiusOf(p.cited, top),
     group: slots.get(keys[i]) ?? SLOTS,
   }));
   const t0 = performance.now();

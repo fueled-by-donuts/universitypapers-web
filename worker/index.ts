@@ -51,6 +51,18 @@ const PREVIEW_PAGES = /^\/papers(\/map|\/read)?\/?$/;
 /** A crawler waits only a few seconds for a page. */
 const LOOKUP_MS = 2500;
 
+/** The card for an /og/*.png URL, from the edge cache when it is there; drawn and cached when it is not. */
+async function cardFor(url: URL, env: Env, ctx: Ctx): Promise<Response> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(imageKey(url));
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const { png, seconds } = await image(new URL(key.url), (p) => oa(p, url.origin, env, ctx));
+  const res = new Response(png as unknown as BodyInit, { headers: { "content-type": "image/png", "cache-control": `public, max-age=${seconds}` } });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: Ctx) {
     const url = new URL(req.url);
@@ -60,16 +72,7 @@ export default {
     };
 
     const read = req.method === "GET" || req.method === "HEAD";
-    if (read && IMAGE.test(url.pathname)) {
-      const cache = (caches as unknown as { default: Cache }).default;
-      const key = new Request(imageKey(url));
-      const hit = await cache.match(key);
-      if (hit) return hit;
-      const { png, seconds } = await image(new URL(key.url), (p) => oa(p, url.origin, env, ctx));
-      const res = new Response(png as unknown as BodyInit, { headers: { "content-type": "image/png", "cache-control": `public, max-age=${seconds}` } });
-      ctx.waitUntil(cache.put(key, res.clone()));
-      return res;
-    }
+    if (read && IMAGE.test(url.pathname)) return cardFor(url, env, ctx);
 
     if (read && PREVIEW_PAGES.test(url.pathname)) {
       const page = await env.ASSETS.fetch(req);
@@ -77,7 +80,10 @@ export default {
       if (req.headers.has("sec-fetch-mode")) return page;
       if (!page.ok || !(page.headers.get("content-type") ?? "").includes("text/html")) return page;
       const tags = await tagsFor(url, within);
-      return tags ? withTags(page, tags) : page;
+      if (!tags) return page;
+      // The crawler fetches the image next. Start drawing it now so it is waiting in the cache.
+      ctx.waitUntil(cardFor(new URL(tags.image), env, ctx).then((r) => r.arrayBuffer()));
+      return withTags(page, tags);
     }
 
     if (!url.pathname.startsWith(PREFIX)) return env.ASSETS.fetch(req);

@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { byline, cleanQuery, cleanWorkId, tagsFor } from "../worker/preview.ts";
-import { pack } from "../og/card.ts";
+import { drawGraph, slotsOf } from "../og/graph.ts";
+import type { MapPaper } from "../src/papers/mapdata.ts";
 
 test("cleanQuery keeps one short line and drops empties", () => {
   assert.equal(cleanQuery("  quantum \n\t error   correction "), "quantum error correction");
@@ -53,15 +54,6 @@ test("a paper page takes its title from OpenAlex, and survives a failed lookup",
   assert.equal(down!.image, `${origin}/og/paper.png?id=W1`);
 });
 
-test("pack never overlaps or leaves its box", () => {
-  const c = pack([90, 62, 26, 24, 20, 18], 480, 430);
-  assert.equal(c.length, 6);
-  for (const [i, a] of c.entries()) {
-    assert.ok(a.x - a.r >= 0 && a.y - a.r >= 0 && a.x + a.r <= 480 && a.y + a.r <= 430);
-    for (const b of c.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r);
-  }
-});
-
 import { drawable, filtered, imageKey, keep, plain } from "../worker/preview.ts";
 
 test("plain strips markup and entities from titles", () => {
@@ -92,4 +84,25 @@ test("a filtered search's image is a different card from the unfiltered one", as
   const t = await tagsFor(new URL(`${origin}/papers/?q=a&free=`), no);
   assert.match(t!.image, /filtered=1$/);
   assert.equal(t!.url, `${origin}/papers/?q=a&free=`);
+});
+
+const paper = (id: string, group: string, refs: string[] = [], cited = 10): MapPaper => ({ id, title: id, year: 2020, author: "X", cited, group, topic: group, refs });
+
+test("the graph draws every paper, and every link between two drawn papers, once", () => {
+  const papers = [
+    paper("W1", "Physics", ["W2", "W3", "W9"]), paper("W2", "Physics", ["W3"]), paper("W3", "Physics"),
+    paper("W4", "Biology", ["W1"]), paper("W5", "Biology"), paper("W6", "Biology"),
+  ];
+  const g = drawGraph(papers, 4, 680, 550);
+  assert.equal(g.results, 4);
+  assert.equal(g.shared, 2);
+  assert.equal(g.links, 4); // W1>W2, W1>W3, W2>W3, W4>W1; W9 is not on the map
+  assert.equal((g.svg.match(/<circle/g) ?? []).length, 6);
+  assert.equal((g.svg.match(/<line/g) ?? []).length, 4);
+  assert.deepEqual(g.names.map((n) => n.text).sort(), ["Biology", "Physics"]);
+});
+
+test("fields get colours by size, biggest first", () => {
+  const s = slotsOf(["a", "b", "b", "", "c", "c", "c"]);
+  assert.deepEqual([...s], [["c", 0], ["b", 1], ["a", 2]]);
 });

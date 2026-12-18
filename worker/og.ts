@@ -2,8 +2,9 @@
 // for every search and every paper, and a crawler runs no JavaScript, so the Worker answers those
 // pages with the preview tags filled in, and renders the card they point to.
 import { render, type Card } from "../og/card.ts";
+import { drawGraph } from "../og/graph.ts";
 import { assets } from "./assets.ts";
-import { IMAGE, byline, cleanQuery, cleanWorkId, drawable, matchesOf, paperOf, type Fetcher, type Tags } from "./preview.ts";
+import { IMAGE, byline, cleanQuery, cleanWorkId, drawable, mapOf, paperOf, type Fetcher, type Tags } from "./preview.ts";
 
 type Kind = "paper" | "search" | "map";
 /** The PNG for /og/<kind>.png. A failed lookup gives the site card briefly, so it is retried soon. */
@@ -23,9 +24,10 @@ export async function image(url: URL, get: Fetcher): Promise<{ png: Uint8Array; 
     const raw = cleanQuery(url.searchParams.get("q"));
     const q = raw && drawable(raw);
     if (q) {
-      const m = url.searchParams.has("filtered") ? null : await matchesOf(get, raw);
-      card = { kind: "query", label: kind === "map" ? "Map" : "Search", q, total: m?.total ?? null, fields: m?.fields ?? [] };
-      if (!m && !url.searchParams.has("filtered")) seconds = 60;
+      const m = url.searchParams.has("filtered") ? null : await mapOf(get, raw);
+      const graph = m && drawGraph(m.papers, m.results, 680, 550);
+      card = { kind: "query", label: kind === "map" ? "Map" : "Search", q, graph };
+      if (!graph && !url.searchParams.has("filtered")) seconds = 60;
     }
   }
   if (!card) return { png: await render({ kind: "site" }, assets), seconds: 60 };
