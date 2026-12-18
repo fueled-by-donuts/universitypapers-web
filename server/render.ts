@@ -1,12 +1,12 @@
-// Link previews for the pages whose content lives in the query string. The static HTML is the same
-// for every search and every paper, and a crawler runs no JavaScript, so the Worker answers those
-// pages with the preview tags filled in, and renders the card they point to.
+// The link-preview card for an /og/*.png URL, and the preview tags for the pages whose content
+// is in the query string.
 import { render, type Card } from "../og/card.ts";
 import { drawGraph } from "../og/graph.ts";
-import { assets } from "./assets.ts";
+import { assets } from "../og/node-assets.ts";
 import { IMAGE, byline, cleanQuery, cleanWorkId, drawable, mapOf, paperOf, type Fetcher, type Tags } from "./preview.ts";
 
 type Kind = "paper" | "search" | "map";
+
 /** The PNG for /og/<kind>.png. A failed lookup gives the site card briefly, so it is retried soon. */
 export async function image(url: URL, get: Fetcher): Promise<{ png: Uint8Array; seconds: number }> {
   const kind = IMAGE.exec(url.pathname)![1] as Kind;
@@ -34,23 +34,26 @@ export async function image(url: URL, get: Fetcher): Promise<{ png: Uint8Array; 
   return { png: await render(card, assets), seconds };
 }
 
-/** The page's own HTML with its title, description, canonical-ish URL and preview image replaced. */
-export function withTags(page: Response, t: Tags): Response {
-  const set = (selector: string, value: string | undefined, attr = "content") => ({
-    selector,
-    handler: { element: (e: Element) => value !== undefined && e.setAttribute(attr, value) },
-  });
-  const rules = [
-    set('meta[property="og:title"]', t.title),
-    set('meta[property="og:description"]', t.description),
-    set('meta[name="description"]', t.description),
-    set('meta[property="og:url"]', t.url),
-    set('meta[property="og:image"]', t.image),
-    set('meta[property="og:image:alt"]', t.title),
-    set('meta[name="twitter:image"]', t.image),
-  ];
-  let rw = new HTMLRewriter().on("title", { element: (e) => void e.setInnerContent(t.title) });
-  for (const r of rules) rw = rw.on(r.selector, r.handler);
-  return rw.transform(page);
-}
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** The page's own HTML with its title, description, URL and preview image replaced. */
+export function withTags(html: string, t: Tags): string {
+  const meta = (attr: "property" | "name", name: string, value: string | undefined) => (doc: string) =>
+    value === undefined
+      ? doc
+      : doc.replace(
+          new RegExp(`(<meta ${attr}="${name}" content=")[^"]*(")`),
+          (_, a: string, b: string) => a + esc(value) + b
+        );
+  const steps = [
+    (doc: string) => doc.replace(/(<title>)[^<]*(<\/title>)/, (_, a: string, b: string) => a + esc(t.title) + b),
+    meta("property", "og:title", t.title),
+    meta("property", "og:description", t.description),
+    meta("name", "description", t.description),
+    meta("property", "og:url", t.url),
+    meta("property", "og:image", t.image),
+    meta("property", "og:image:alt", t.title),
+    meta("name", "twitter:image", t.image),
+  ];
+  return steps.reduce((doc, f) => f(doc), html);
+}

@@ -1,5 +1,5 @@
-// What a link preview says about a search or a paper: the lookups and the tag values. No Worker-only
-// imports, so Node can test it.
+// What a link preview says about a search or a paper: the lookups and the tag values. No server-only
+// imports, so tests can run it directly.
 import { MAP_SELECT, RESULTS, keepShared, sharedRefs, toMapPaper, type MapPaper } from "../src/papers/mapdata.ts";
 
 export type Fetcher = (path: string) => Promise<Response>;

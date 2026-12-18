@@ -2,7 +2,7 @@
 // What a link preview says, and the card's circle layout. The Worker-only parts are checked by running it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byline, cleanQuery, cleanWorkId, tagsFor } from "../worker/preview.ts";
+import { byline, cleanQuery, cleanWorkId, tagsFor } from "../server/preview.ts";
 import { drawGraph, slotsOf } from "../og/graph.ts";
 import type { MapPaper } from "../src/papers/mapdata.ts";
 
@@ -54,7 +54,7 @@ test("a paper page takes its title from OpenAlex, and survives a failed lookup",
   assert.equal(down!.image, `${origin}/og/paper.png?id=W1`);
 });
 
-import { drawable, filtered, imageKey, keep, plain } from "../worker/preview.ts";
+import { drawable, filtered, imageKey, keep, plain } from "../server/preview.ts";
 
 test("plain strips markup and entities from titles", () => {
   assert.equal(plain("CO<sub>2</sub> capture &amp; <i>storage</i>"), "CO2 capture & storage");
