@@ -166,6 +166,7 @@ export function readAloud() {
   }
 
   function finish() {
+    quiet();
     turn++;
     synth.cancel();
     utter = null;
@@ -194,6 +195,7 @@ export function readAloud() {
     if (state === "playing") {
       // Pause by stopping the sentence: synth.pause() is unreliable on Android and with remote voices.
       state = "paused";
+      quiet();
       turn++;
       synth.cancel();
       show();
@@ -205,6 +207,7 @@ export function readAloud() {
       at = firstInView();
     }
     state = "playing";
+    wake();
     following = true;
     show();
     speak(at);
@@ -228,6 +231,7 @@ export function readAloud() {
     });
     if (i < 0) return;
     state = "playing";
+    wake();
     following = true;
     show();
     speak(i);
@@ -235,6 +239,52 @@ export function readAloud() {
 
   addEventListener("pagehide", () => synth.cancel());
   void utter;
+}
+
+/**
+ * iPhone Safari mutes speech when the ring switch is on silent. Asking for the playback audio session, and holding it with
+ * a looping silent sound started from the tap, makes it play like a video does. Desktop browsers don't need either.
+ */
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let hold: HTMLAudioElement | null = null;
+type Session = { type: string };
+const session = () => (navigator as Navigator & { audioSession?: Session }).audioSession;
+
+function wake() {
+  if (!ios) return;
+  const s = session();
+  if (s) s.type = "playback";
+  hold ??= Object.assign(new Audio(silence()), { loop: true });
+  hold.play().catch(() => {});
+}
+
+function quiet() {
+  if (!ios) return;
+  hold?.pause();
+  const s = session();
+  if (s) s.type = "auto";
+}
+
+/** A quarter second of silence as a WAV: 8 kHz, 8-bit, mono. */
+function silence(): string {
+  const n = 2000;
+  const b = new Uint8Array(44 + n);
+  const v = new DataView(b.buffer);
+  const tag = (at: number, t: string) => [...t].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));
+  tag(0, "RIFF");
+  v.setUint32(4, 36 + n, true);
+  tag(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true);
+  v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  tag(36, "data");
+  v.setUint32(40, n, true);
+  b.fill(128, 44);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
 }
 
 function button(label: string, aria: string) {
