@@ -9,6 +9,7 @@ import {
 } from "./openalex";
 import { fullText, type Article } from "./jats";
 import { Graph } from "./graph";
+import { readAloud } from "./readaloud";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -368,6 +369,7 @@ export async function open() {
     toc.hidden = false;
   }
   follow();
+  readAloud();
   if (location.hash)
     document
       .getElementById(decodeURIComponent(location.hash.slice(1)))
