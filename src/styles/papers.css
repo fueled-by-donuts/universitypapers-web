@@ -243,10 +243,14 @@ footer { margin-top: 80px; padding-top: 16px; border-top: 1px solid var(--line);
 .actions .primary:hover { background: #ff6e3a; }
 
 /* ---- Read aloud: sticks under the bar while reading, so Pause is always in reach ---- */
-.listen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 22px; width: fit-content; }
+/* The frame is there before Listen too, only invisible, so pressing it moves nothing. */
+.listen {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: fit-content;
+  margin: 14px 0 -8px -8px; padding: 6px; border: 2px solid transparent;
+}
 .listen.on {
   position: sticky; top: 76px; z-index: 2;
-  padding: 6px; background: var(--sheet); border: 2px solid var(--frame); box-shadow: 4px 4px 0 var(--frame);
+  background: var(--sheet); border-color: var(--frame); box-shadow: 4px 4px 0 var(--frame);
 }
 .listen button {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px;
@@ -254,7 +258,7 @@ footer { margin-top: 80px; padding-top: 16px; border-top: 1px solid var(--line);
   font: 700 13px/1 var(--ui); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
 }
 .listen button:hover { background: var(--panel); }
-.listen button:first-child { background: var(--orange); color: #1c1c1a; }
+.listen button:first-child { min-width: 9.5em; justify-content: center; background: var(--orange); color: #1c1c1a; }
 .listen button:first-child::before { content: ""; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
 .listen[data-state="playing"] button:first-child::before { width: 8px; height: 10px; border: 0; border-left: 3px solid; border-right: 3px solid; }
 .listen-note { font: 400 12px/1.4 var(--mono); color: var(--soft); }
