@@ -1,6 +1,7 @@
 // Merge (M1): pick drafts you can open and the exact version of each; the
 // result is a new private draft that records those versions (lineage). Then
-// "Built from" (M2) shows what went in. papersd takes the merged text from
+// "Built from" (M2, ?built=<paper>) shows what went in, read from papersd's
+// lineage, so it works for anyone who can open the paper, any time after. papersd takes the merged text from
 // the page: the starting text is the chosen versions one after another, and
 // the Agent's work on it goes through annotations and revisions as usual.
 // Who gets a co-author offer is papersd's rule (every other source owner, at
@@ -84,7 +85,8 @@ async function merge() {
   render();
   try {
     const { id } = await api("papers/merge", { sources: chosen.map((s) => s.at.versionId), title: title.trim(), body: compose(title.trim(), chosen) });
-    builtFrom(id, chosen);
+    history.replaceState(null, "", `?built=${id}`);
+    await builtFrom(id, true);
     return;
   } catch (err) {
     error = explain(err, "one of these versions");
@@ -136,32 +138,77 @@ function render() {
   );
 }
 
-/** M2: what the new draft was built from. */
-function builtFrom(id: string, chosen: Source[]) {
-  const total = chosen.reduce((t, s) => t + words(s.at.body), 0) || 1;
-  const others = chosen.filter((s) => !s.latest.mine).length;
+/** A source version as GET /api/papers/{id}/lineage returns it. */
+interface Lineage {
+  kind: "fork" | "merge";
+  sourceVersionId: string;
+  sourcePaper?: string; // empty when you can't read that version
+  sourceVersion?: number;
+  title?: string;
+  published: boolean;
+  authorHandle: string;
+  readable: boolean;
+}
+
+/** M2: what a paper was built from, from papersd's lineage. */
+async function builtFrom(id: string, fresh = false) {
+  let P: Paper;
+  let list: Lineage[];
+  let meHandle = "";
+  try {
+    [P, list, meHandle] = await Promise.all([
+      paper(id),
+      api(`papers/${id}/lineage`).then((r) => r.sources as Lineage[]),
+      api("me").then((m) => (m.handle as string) ?? "", () => ""),
+    ]);
+  } catch (err) {
+    root.replaceChildren(h("div.rv-solo", h("div.rv-edge.loud", h("p.mono.alert", "Built from"), h("h2", "This paper can't be opened."), h("p", explain(err, "this paper")))));
+    return;
+  }
+  document.title = `Built from · ${P.title} · University Papers`;
+  if (!list.length) {
+    root.replaceChildren(head(P.title, h("a", { href: `${base}account/draft/?id=${id}` }, "Open the paper")),
+      h("div.rv-solo", h("p.rv-hint", "This paper wasn't built from other papers.")));
+    return;
+  }
+  const bodies = await Promise.all(list.map((s) =>
+    s.readable && s.sourcePaper ? paper(s.sourcePaper, s.sourceVersion).then((p) => words(p.body), () => 0) : Promise.resolve(0)));
+  const total = bodies.reduce((t, n) => t + n, 0) || 1;
+  const yours = (s: Lineage) => !!meHandle && s.authorHandle === meHandle;
+  const others = list.filter((s) => !(P.mine && yours(s))).length;
+  const label = (s: Lineage) => s.title ? `${s.title}` : "A draft you can't open";
+  const kind = list[0].kind;
   root.replaceChildren(
-    head(`New draft · private · merged from ${chosen.length}`, h("a", { href: `${base}account/draft/?id=${id}` }, "Open the draft")),
-    h("div.rv-strip", { role: "status" },
+    head(`${P.title} · ${kind === "fork" ? "forked" : `merged from ${list.length}`}`, h("a", { href: `${base}account/draft/?id=${id}` }, "Open the paper")),
+    fresh ? h("div.rv-strip", { role: "status" },
       h("p", h("b", "The merged draft is saved as V1. "), "It's private to you. The sources are unchanged."),
-      h("a.rv-cta", { href: `${base}account/draft/?id=${id}` }, "Open the merged draft →")),
+      h("a.rv-cta", { href: `${base}account/draft/?id=${id}` }, "Open the merged draft →")) : "",
     h("div.rv-split",
-      h("div.side", h("span.mono", title), h("h2.big", "Built from"),
-        h("p", "Each source is pinned to the version you merged. Nothing is pulled in on its own when a source gets a new version."),
-        h("div.rv-tree", h("div.src", ...chosen.map((s) => h("span", `${clip(s.at.title, 18)} · V${s.n}`))), h("span.rail"), h("span.out", "Merged draft"))),
+      h("div.side", h("span.mono", P.title), h("h2.big", "Built from"),
+        h("p", "Each source is pinned to the version that went in. Nothing is pulled in on its own when a source gets a new version."),
+        h("div.rv-tree", h("div.src", ...list.map((s) => h("span", `${clip(label(s), 18)}${s.sourceVersion ? ` · V${s.sourceVersion}` : ""}`))), h("span.rail"), h("span.out", kind === "fork" ? "Fork" : "Merged draft"))),
       h("ol.rv-line",
-        ...chosen.map((s) => h("li", { class: s.latest.mine ? null : "new" },
-          h("span.n", { style: "font: 600 12px/16px var(--mono); flex-basis: 90px" }, `MERGE · V${s.n}`),
-          h("span.what", h("b", s.at.title), h("span.mono", `${s.latest.mine ? "You" : "Another author"} · ${Math.round((words(s.at.body) / total) * 100)}% of the starting text`)),
-          h("span", { class: s.latest.mine ? "credit" : "credit offer" }, s.latest.mine ? "Author" : "Co-author offer sent"))),
+        ...list.map((s, i) => {
+          const mine = yours(s);
+          const share = bodies[i] ? ` · ${Math.round((bodies[i] / total) * 100)}% of the starting text` : "";
+          const credit = P.mine && mine ? "Author" : kind === "fork" ? "Cited" : "Co-author offer";
+          return h("li", { class: P.mine && mine ? null : "new" },
+            h("span.n", { style: "font: 600 12px/16px var(--mono); flex-basis: 90px" }, `${s.kind.toUpperCase()}${s.sourceVersion ? ` · V${s.sourceVersion}` : ""}`),
+            h("span.what",
+              s.readable && s.sourcePaper ? h("a", { href: `${base}account/draft/?id=${s.sourcePaper}&v=${s.sourceVersion}` }, h("b", label(s))) : h("b", label(s)),
+              h("span.mono", `${mine ? "You" : s.authorHandle}${s.published ? " · published" : " · draft"}${share}`)),
+            h("span", { class: credit === "Author" ? "credit" : "credit offer" }, credit));
+        }),
       )),
-    others ? h("p.rv-hint", { style: "padding: 0 72px" }, "Other authors are credited only if they accept. If they decline, their part stays cited.") : "",
+    others && kind === "merge" ? h("p.rv-hint", { style: "padding: 0 72px" }, "Other authors are credited only if they accept. If they decline, their part stays cited.") : "",
   );
 }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 async function start() {
+  const built = param("built");
+  if (built) return builtFrom(built);
   const me = await api("me").catch(() => ({ signedIn: false }));
   if (!me.signedIn) {
     root.replaceChildren(h("div.rv-solo", h("div.rv-edge.loud", h("p.mono", "Merge"), h("h2", "Sign in to merge drafts."), h("p", h("a.rv-link", { href: `${base}account/` }, "Sign in")))));

@@ -91,7 +91,8 @@ function changes() {
   const cards = R.changes.map((c) => {
     const a = sourceOf(c);
     const sec = section(bs, at.toChar(c.start));
-    const from = !c.suggestion ? "Agent's fit change" : a ? `From ${names.get(a.author) ?? "a reader"}'s note${a.intent === "clarify" ? " (clarify)" : ""}` : "From a reader's note";
+    const by = c.authorHandle || (a && names.get(a.author)) || "a reader";
+    const from = !c.suggestion ? "Agent's fit change" : `From ${by}'s note${a?.intent === "clarify" ? " (clarify)" : ""}`;
     const d = c.decision || "";
     const dLabel = { keep: "✓ Kept", drop: "Dropped", request: "↺ Sent back", "": "Undecided" }[d];
     const [pre, post] = context(B.body, at, c);
@@ -252,7 +253,6 @@ async function approve() {
   render();
   try {
     const done = (await api(`revisions/${id}/approve`, {})) as Revision;
-    try { sessionStorage.setItem(`rv:approved:${done.paper}`, JSON.stringify(done)); } catch {}
     location.href = `${base}account/versions/?id=${done.paper}&approved=${done.id}`;
     return;
   } catch (err) {

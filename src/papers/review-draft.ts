@@ -3,7 +3,7 @@
 // Rewrite or Clarify, writes a suggestion. The owner turns the ready
 // suggestions into one revision.
 
-import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
+import { api, paper, h, param, base, explain, ApiError, type Json, type Paper } from "./review-api";
 import {
   Offsets, blocks, section, segments, state, stateLabel, intentMeaning, readerNames, words, when,
   type Annotation, type Intent, type Block,
@@ -12,12 +12,11 @@ import {
 const id = param("id") ?? "";
 const askedV = Number(param("v")) || undefined;
 const root = document.getElementById("review")!;
-const MINE = "rv:mine"; // annotations written in this browser: the API gives no viewer id
-const REV = (p: string) => `rv:rev:${p}`;
 
 let P: Paper;
 let latest = 0;
 let signedIn = false;
+let me = ""; // the signed-in account's id
 let at: Offsets;
 let bs: Block[];
 let anns: Annotation[] = [];
@@ -26,15 +25,10 @@ let active = "";
 let pending: { start: number; stop: number } | null = null; // UTF-16
 let busy = "";
 let error = "";
-let openRev: { id: string; created: number } | null = null; // the open revision on this version, if this browser made it
+let openRev: { id: string; created: number } | null = null; // the open revision on this version
+let sources = 0; // versions this paper was built from (lineage)
 
-const store = {
-  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch {} },
-};
-const mine = (): Set<string> => new Set(JSON.parse(store.get(MINE) ?? "[]"));
-const markMine = (aid: string) => store.set(MINE, JSON.stringify([...mine(), aid].slice(-500)));
-const isMine = (a: Annotation) => !P.mine || mine().has(a.id);
+const isMine = (a: Annotation) => !P.mine || a.author === me;
 
 const here = (a: Annotation) => a.versionId === P.versionId;
 const onLatest = () => P.version === latest;
@@ -49,12 +43,18 @@ async function load() {
   at = new Offsets(P.body);
   bs = blocks(P.body);
   document.title = `${P.title} · University Papers`;
-  signedIn = (await api("me").catch(() => ({ signedIn: false }))).signedIn;
-  await loadAnnotations();
+  const who: Json = await api("me").catch(() => ({ signedIn: false }));
+  signedIn = !!who.signedIn;
+  me = who.id ?? "";
+  const [, lineage] = await Promise.all([
+    loadAnnotations(),
+    api(`papers/${id}/lineage`).then((r) => r.sources as unknown[]).catch(() => []),
+  ]);
+  sources = lineage.length;
   if (P.mine && onLatest()) {
-    const last = store.get(REV(id));
-    const r = last ? await api(`revisions/${last}`).catch(() => null) : null;
-    if (r && r.status === "open" && r.baseVersion === P.version) openRev = r;
+    const list = (await api(`papers/${id}/revisions`).catch(() => ({ revisions: [] }))).revisions as Json[];
+    const r = list.find((x) => x.status === "open" && x.baseVersion === P.version);
+    if (r) openRev = { id: r.id, created: r.created };
   }
   render();
   if (signedIn) setInterval(poll, 20_000);
@@ -100,6 +100,7 @@ function head() {
     h("div.t", h("h1", P.title), h("span.mono", meta)),
     h("nav", { "aria-label": "Paper" },
       !onLatest() && h("a", { href: `?id=${id}` }, `Latest is V${latest} →`),
+      sources > 0 && h("a", { href: `${base}account/merge/?built=${id}` }, `Built from ${sources}`),
       signedIn && h("a", { href: `${base}account/merge/?ids=${id}` }, "Merge…"),
       P.mine && h("a", { href: `${base}account/versions/?id=${id}` }, `Versions (${latest})`),
       !P.mine && signedIn && h("span.mono", "Select text to annotate"),
@@ -191,7 +192,7 @@ function margin() {
 
 function who(a: Annotation) {
   if (!P.mine) return "You";
-  return mine().has(a.id) ? "You" : names.get(a.author) ?? "Reader";
+  return a.author === me ? "You" : names.get(a.author) ?? "Reader";
 }
 
 function card(a: Annotation) {
@@ -250,7 +251,9 @@ function detail(a: Annotation) {
     if (s === "ready") low.push(h("p.mono", "Suggested text"), h("p.sugg", a.suggestion!.replacement!));
     if (s === "writing") low.push(h("p.rv-hint", "The Agent is writing the suggestion."));
     if (a.status !== "resolved") low.push(h("p.rv-hint", "Wrong reading? Tap another one."));
-    else low.push(h("p.rv-hint", "The author approved a revision that settled this note."));
+    else low.push(h("p.rv-hint", a.resolvedReason
+      ? `Resolved: ${a.resolvedReason}. The author changed the text by hand.`
+      : "The author approved a revision that settled this note."));
   }
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" },
     h("p.mono", `Your note · posted ${when(a.created)}`),
@@ -283,7 +286,6 @@ async function submit(note: string) {
     const a = (await api(`papers/${id}/annotations`, {
       version: P.version, start: at.toByte(pending.start), stop: at.toByte(pending.stop), note,
     })) as Annotation;
-    markMine(a.id);
     anns.push(a);
     names = readerNames(anns);
     active = a.id;
@@ -331,7 +333,6 @@ async function rebuild() {
   render();
   try {
     const r = await api(`papers/${id}/revisions`, {});
-    store.set(REV(id), r.id);
     location.href = `${base}account/revision/?id=${r.id}`;
     return;
   } catch (err) {
