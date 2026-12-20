@@ -239,9 +239,12 @@ export async function paper(id: string): Promise<Paper> {
   );
 }
 
-/** Enough to name, link and place a neighbouring paper; no abstract, so a page of them stays small. */
+/**
+ * Enough to name, link and place a neighbouring paper, and its reference list so the graph can join
+ * neighbours that cite each other; no abstract, so a page of them stays small.
+ */
 const LINK_SELECT =
-  "id,doi,display_name,publication_year,type,primary_location,authorships,cited_by_count,biblio";
+  "id,doi,display_name,publication_year,type,primary_location,authorships,cited_by_count,biblio,referenced_works";
 
 /** The most-cited papers that cite this one, and how many cite it in all. */
 export async function citing(

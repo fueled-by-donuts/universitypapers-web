@@ -9,6 +9,7 @@ import {
 } from "./openalex";
 import { fullText, type Article } from "./jats";
 import { Graph } from "./graph";
+import { readAloud } from "./readaloud";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -164,9 +165,6 @@ function actions(p: Paper, readable: boolean): HTMLElement {
     }, 1800);
   });
   row.append(copy);
-  const graph = el("a", "", "Connections ↓");
-  graph.href = "#connections";
-  row.append(graph);
   return row;
 }
 
@@ -321,17 +319,19 @@ export async function open() {
       front(p),
       actions(p, true),
       early,
-      el("p", "loading", "Typesetting the full text…"),
-      graph.el
+      graph.el,
+      el("p", "loading", "Typesetting the full text…")
     );
     full = await fullText(p.pmcid);
   }
 
-  const text = el("div", "text");
+  // The graph goes straight after the abstract, so it is seen before the full text, not after it.
+  const top = el("div", "text");
   if (full?.abstract || p.abstract)
-    text.append(
+    top.append(
       el("div", "abstract", full?.abstract ?? el("p", "", p.abstract))
     );
+  const text = el("div", "text");
   if (full) {
     text.append(full.body);
     if (full.references) {
@@ -342,7 +342,7 @@ export async function open() {
     }
     if (full.license) text.append(el("p", "license", full.license));
   } else {
-    text.append(
+    top.append(
       el(
         "p",
         "only",
@@ -354,11 +354,11 @@ export async function open() {
       )
     );
   }
-  sheet.replaceChildren(front(p), actions(p, !!full), text, graph.el);
+  sheet.replaceChildren(front(p), actions(p, !!full), top, graph.el, ...(full ? [text] : []));
   sheet.setAttribute("aria-busy", "false");
 
   if (full && full.toc.length > 1) {
-    full.toc.push({ id: graph.el.id, text: "Connections" });
+    full.toc.unshift({ id: graph.el.id, text: "Connections" });
     toc.querySelector("ol")!.replaceChildren(
       ...full.toc.map((t) => {
         const a = el("a", "", t.text);
@@ -369,6 +369,7 @@ export async function open() {
     toc.hidden = false;
   }
   follow();
+  readAloud();
   if (location.hash)
     document
       .getElementById(decodeURIComponent(location.hash.slice(1)))

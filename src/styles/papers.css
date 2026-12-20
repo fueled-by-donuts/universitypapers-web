@@ -242,6 +242,31 @@ footer { margin-top: 80px; padding-top: 16px; border-top: 1px solid var(--line);
 .actions .primary { background: var(--orange); border-color: var(--frame); color: #1c1c1a; }
 .actions .primary:hover { background: #ff6e3a; }
 
+/* ---- Read aloud: sticks under the bar while reading, so Pause is always in reach ---- */
+/* The frame is there before Listen too, only invisible, so pressing it moves nothing. */
+.listen {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: fit-content;
+  margin: 14px 0 -8px -8px; padding: 6px; border: 2px solid transparent;
+}
+.listen.on {
+  position: sticky; top: 76px; z-index: 2;
+  background: var(--sheet); border-color: var(--frame); box-shadow: 4px 4px 0 var(--frame);
+}
+.listen button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px;
+  background: var(--sheet); border: 2px solid var(--frame); color: var(--ink);
+  font: 700 13px/1 var(--ui); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
+}
+.listen button:hover { background: var(--panel); }
+.listen button:first-child { min-width: 9.5em; justify-content: center; background: var(--orange); color: #1c1c1a; }
+.listen button:first-child::before { content: ""; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
+.listen[data-state="playing"] button:first-child::before { width: 8px; height: 10px; border: 0; border-left: 3px solid; border-right: 3px solid; }
+.listen-note { font: 400 12px/1.4 var(--mono); color: var(--soft); }
+::highlight(listen-line) { background-color: color-mix(in srgb, var(--orange) 18%, transparent); }
+::highlight(listen-word) { background-color: color-mix(in srgb, var(--orange) 45%, transparent); color: var(--ink); }
+.listen-lit { background: color-mix(in srgb, var(--orange) 14%, transparent); box-shadow: -8px 0 0 color-mix(in srgb, var(--orange) 14%, transparent); }
+@media (max-width: 760px) { .listen.on { top: 64px; } }
+
 .text {
   margin-top: 44px;
   font: 400 calc(1.15rem * var(--size, 1))/1.62 var(--serif);
@@ -543,46 +568,47 @@ math {
   margin-bottom: 6px;
 }
 
-/* ---- Connections: the citation graph ---- */
+/* ---- Connections: the citation graph, drawn as a bridge ---- */
 .graph {
+  position: relative;
   margin-top: 56px;
   padding-top: 24px;
   border-top: 2px solid var(--frame);
 }
 .graph h2 { font: 800 1.6rem/1 var(--ui); margin-bottom: 14px; }
-.graph svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 760 / 360;
-  background: var(--panel);
-  border: 2px solid var(--frame);
-  overflow: visible;
-}
-.graph text { font: 400 11px/1 var(--mono); text-transform: uppercase; fill: var(--soft); }
-.graph .g-head { fill: var(--ink); font-weight: 600; }
-.graph .g-label { fill: var(--ink); font-weight: 600; }
+.g-box { background: var(--panel); border: 2px solid var(--frame); min-height: 120px; }
+.g-box svg { display: block; overflow: visible; }
+.graph text { font: 500 14px/1 var(--mono); fill: var(--ink); }
+.graph .g-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; }
+.graph .g-who { font-weight: 600; }
+.graph .g-yr { font-weight: 400; }
+.graph .g-me { font: 700 14px/1 var(--mono); text-transform: uppercase; }
 .g-axis { stroke: var(--line); stroke-width: 1; }
-.g-edge { stroke: var(--soft); stroke-opacity: 0.45; stroke-width: 1; }
-.g-node rect:not(.g-hit), .g-centre rect { stroke: var(--ink); stroke-width: 1.5; }
-.g-ref rect:not(.g-hit) { fill: var(--sheet); }
-.g-cite rect:not(.g-hit) { fill: var(--ink); }
-.g-centre rect { fill: var(--orange); stroke-width: 2; }
+.g-edge { fill: none; stroke: var(--soft); stroke-opacity: 0.4; stroke-width: 1; }
+.g-link { fill: none; stroke: var(--accent); stroke-opacity: 0.6; stroke-width: 1.25; }
+.g-carry { stroke-dasharray: 3 3; }
+.g-sq, .g-centre rect { stroke: var(--ink); stroke-width: 1.5; }
+.g-ref .g-sq { fill: var(--sheet); }
+.g-cite .g-sq { fill: var(--ink); }
+/* The open paper: orange outline, its label in ink so it stays readable in every theme. */
+.g-centre rect { fill: var(--sheet); stroke: var(--orange); stroke-width: 3; }
+.g-narrow .g-centre rect { fill: var(--orange); stroke: var(--ink); stroke-width: 1.5; }
+.graph.g-narrow text { font-size: 13px; }
 .g-hit { fill: transparent; stroke: none; }
-/* The graph scales to about half size on a phone, so the tap area grows to stay near 26px. */
-@media (max-width: 760px) { .g-hit { x: -30px; y: -30px; width: 60px; height: 60px; } }
 .g-node { cursor: pointer; outline: none; }
-.g-node:hover rect:not(.g-hit), .g-node:focus-visible rect:not(.g-hit) { fill: var(--orange); }
-.g-node:focus-visible .g-hit { stroke: var(--orange); stroke-width: 3; }
-.g-wait { animation: g-pulse 1.2s ease-in-out infinite alternate; }
-.g-wait.g-empty { animation: none; }
+.g-node:hover .g-sq, .g-node:focus-visible .g-sq { fill: var(--orange); }
+.g-node:focus-visible .g-hit { stroke: var(--orange); stroke-width: 2; }
+.g-focus .g-node:not(.on), .g-focus .g-edge:not(.on), .g-focus .g-link:not(.on) { opacity: 0.2; }
+.g-focus .g-link.on { stroke-opacity: 1; stroke-width: 2; }
+.g-focus .g-edge.on { stroke-opacity: 0.8; }
+.g-node, .g-edge, .g-link { transition: opacity 0.12s; }
+.graph .g-wait { font-size: 12px; text-transform: uppercase; fill: var(--soft); animation: g-pulse 1.2s ease-in-out infinite alternate; }
+.graph .g-wait.g-empty { animation: none; }
+.g-tip { position: absolute; z-index: 3; padding: 8px 10px; background: var(--panel); border: 2px solid var(--frame); font-size: 14px; line-height: 1.35; pointer-events: none; }
+.g-tip b { display: block; font-weight: 600; color: var(--ink); }
+.g-tip span { display: block; margin-top: 2px; color: var(--soft); font-size: 13px; }
 .g-note { min-height: 3em; margin-top: 10px; font-size: 15px; line-height: 1.4; color: var(--soft); }
-.g-note b { color: var(--ink); font-weight: 600; }
 @keyframes g-pulse { from { opacity: 0.35; } }
-@media (prefers-reduced-motion: no-preference) {
-  .g-node, .g-edge { animation: g-in 260ms ease-out both; animation-delay: calc(var(--i) * 18ms); }
-  @keyframes g-in { from { opacity: 0; } }
-}
 
 
 @media (max-width: 1180px) {
