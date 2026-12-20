@@ -9,15 +9,16 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
 ---
 # The node also runs other production workloads, so this namespace has a ceiling.
+# It leaves room for a second site pod during a rollout and for the certificate challenge pods.
 apiVersion: v1
 kind: ResourceQuota
 metadata: { name: site, namespace: universitypapers }
 spec:
   hard:
-    requests.cpu: "500m"
-    requests.memory: 512Mi
-    limits.cpu: "2"
-    limits.memory: 1Gi
+    requests.cpu: "700m"
+    requests.memory: 768Mi
+    limits.cpu: "3"
+    limits.memory: 1536Mi
     requests.storage: 2Gi
     persistentvolumeclaims: "2"
 ---
