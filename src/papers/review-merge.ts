@@ -191,16 +191,17 @@ async function builtFrom(id: string, fresh = false) {
         ...list.map((s, i) => {
           const mine = yours(s);
           const share = bodies[i] ? ` · ${Math.round((bodies[i] / total) * 100)}% of the starting text` : "";
-          const credit = P.mine && mine ? "Author" : kind === "fork" ? "Cited" : "Co-author offer";
+          // Only the owner knows the paper is theirs: lineage doesn't name the merged paper's owner.
+          const credit = !P.mine ? "" : mine ? "Author" : kind === "fork" ? "Cited" : "Co-author offer sent";
           return h("li", { class: P.mine && mine ? null : "new" },
             h("span.n", { style: "font: 600 12px/16px var(--mono); flex-basis: 90px" }, `${s.kind.toUpperCase()}${s.sourceVersion ? ` · V${s.sourceVersion}` : ""}`),
             h("span.what",
               s.readable && s.sourcePaper ? h("a", { href: `${base}account/draft/?id=${s.sourcePaper}&v=${s.sourceVersion}` }, h("b", label(s))) : h("b", label(s)),
               h("span.mono", `${mine ? "You" : s.authorHandle}${s.published ? " · published" : " · draft"}${share}`)),
-            h("span", { class: credit === "Author" ? "credit" : "credit offer" }, credit));
+            credit && h("span", { class: credit === "Author" ? "credit" : "credit offer" }, credit));
         }),
       )),
-    others && kind === "merge" ? h("p.rv-hint", { style: "padding: 0 72px" }, "Other authors are credited only if they accept. If they decline, their part stays cited.") : "",
+    P.mine && others && kind === "merge" ? h("p.rv-hint", { style: "padding: 0 72px" }, "Other authors are credited only if they accept. If they decline, their part stays cited.") : "",
   );
 }
 
