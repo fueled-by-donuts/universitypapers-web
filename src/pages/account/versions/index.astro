@@ -1,0 +1,13 @@
+---
+import Papers from "../../../layouts/Papers.astro";
+import "../../../styles/review.css";
+---
+
+<Papers mode="find" title="Versions · University Papers" description="Every version of a paper. A version never changes." query>
+  <div class="rv" id="review" aria-live="polite">
+    <div class="rv-solo"><p class="rv-hint">Loading the versions…</p></div>
+  </div>
+  <script>
+    import "../../../papers/review-versions";
+  </script>
+</Papers>
