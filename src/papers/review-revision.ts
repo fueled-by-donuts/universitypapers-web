@@ -172,7 +172,9 @@ function previewPane() {
   const range = secs.length ? ` · ${secs[0]}${secs.length > 1 ? `–${secs[secs.length - 1]}` : ""}` : "";
   const nothing = !R.changes.some(made);
   return h("div.rv-preview",
-    h("p.mono", nothing ? `V${R.baseVersion} stays as it is` : `V${R.baseVersion + 1} if you approve now${full ? "" : range}`),
+    h("p.mono", locked()
+      ? `What this revision would have made of V${R.baseVersion}${full ? "" : range}`
+      : nothing ? `V${R.baseVersion} stays as it is` : `V${R.baseVersion + 1} if you approve now${full ? "" : range}`),
     h("div.rv-sheet", shown.length ? sheet : h("p.rv-hint", "No change would be made.")));
 }
 

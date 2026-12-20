@@ -26,6 +26,7 @@ let active = "";
 let pending: { start: number; stop: number } | null = null; // UTF-16
 let busy = "";
 let error = "";
+let openRev: { id: string; created: number } | null = null; // the open revision on this version, if this browser made it
 
 const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -50,6 +51,11 @@ async function load() {
   document.title = `${P.title} · University Papers`;
   signedIn = (await api("me").catch(() => ({ signedIn: false }))).signedIn;
   await loadAnnotations();
+  if (P.mine && onLatest()) {
+    const last = store.get(REV(id));
+    const r = last ? await api(`revisions/${last}`).catch(() => null) : null;
+    if (r && r.status === "open" && r.baseVersion === P.version) openRev = r;
+  }
   render();
   if (signedIn) setInterval(poll, 20_000);
 }
@@ -89,7 +95,7 @@ function render() {
 
 function head() {
   const vis = P.published ? "Published" : "Draft";
-  const meta = [`${vis} V${P.version}`, P.visibility, P.mine ? "yours" : ""].filter(Boolean).join(" · ");
+  const meta = [`${vis} V${P.version}`, P.mine ? P.visibility : "", P.mine ? "yours" : ""].filter(Boolean).join(" · ");
   return h("div.rv-head",
     h("div.t", h("h1", P.title), h("span.mono", meta)),
     h("nav", { "aria-label": "Paper" },
@@ -118,7 +124,12 @@ function strip() {
       ready > 1 ? " The Agent combines them into one revision so they fit together." : " The Agent turns it into a revision for you to approve.");
     if (writing) text.push(` ${plural(writing, "more is", "more are")} still being written.`);
     if (waiting) text.push(` ${plural(waiting, "note waits", "notes wait")} for the Agent and ${waiting === 1 ? "joins" : "join"} the next one.`);
-    action = h("button.rv-cta", { type: "button", onclick: review, disabled: !!busy }, busy === "revision" ? "The Agent is combining them…" : "Review revision →");
+    // An open revision holds the owner's decisions; asking for a new one supersedes it and drops them.
+    action = openRev
+      ? h("span.rv-row",
+          h("button.rv-link", { type: "button", onclick: rebuild, disabled: !!busy }, busy === "revision" ? "The Agent is combining them…" : "Start over (drops your decisions)"),
+          h("a.rv-cta", { href: `${base}account/revision/?id=${openRev.id}` }, "Continue the open revision →"))
+      : h("button.rv-cta", { type: "button", onclick: rebuild, disabled: !!busy }, busy === "revision" ? "The Agent is combining them…" : "Review revision →");
   } else if (waiting) {
     text.push(h("b", `${plural(waiting, "note is", "notes are")} waiting for the Agent.`), " Nothing is lost. They join the next revision once the Agent is back.");
     action = h("button.rv-link", { type: "button", onclick: retry, disabled: !!busy }, busy === "retry" ? "Asking…" : "Try the Agent again");
@@ -313,17 +324,8 @@ async function retry() {
   render();
 }
 
-/** Opens the open revision if it already carries every ready suggestion, else asks the Agent for a new one. */
-async function review() {
-  const ready = new Set(anns.filter((a) => here(a) && state(a) === "ready").map((a) => a.suggestion!.id));
-  const last = store.get(REV(id));
-  if (last) {
-    const r = await api(`revisions/${last}`).catch(() => null);
-    if (r && r.status === "open" && r.baseVersion === P.version && [...ready].every((s) => r.changes.some((c: any) => c.suggestion === s))) {
-      location.href = `${base}account/revision/?id=${r.id}`;
-      return;
-    }
-  }
+/** Asks the Agent for a revision of every ready suggestion. It supersedes the open one. */
+async function rebuild() {
   busy = "revision";
   error = "";
   render();
