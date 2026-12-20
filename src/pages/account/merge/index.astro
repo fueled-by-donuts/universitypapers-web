@@ -1,0 +1,13 @@
+---
+import Papers from "../../../layouts/Papers.astro";
+import "../../../styles/review.css";
+---
+
+<Papers mode="find" title="Merge drafts · University Papers" description="Merge drafts into a new one, pinned to the versions you pick." query>
+  <div class="rv" id="review" aria-live="polite">
+    <div class="rv-solo"><p class="rv-hint">Loading…</p></div>
+  </div>
+  <script>
+    import "../../../papers/review-merge";
+  </script>
+</Papers>

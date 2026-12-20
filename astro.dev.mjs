@@ -9,5 +9,10 @@ import config from "./astro.config.mjs";
 export default defineConfig({
   ...config,
   trailingSlash: "ignore", // /api paths have none; Astro would answer them with a 404 before the proxy
-  vite: { server: { proxy: { "/api": process.env.PAPERSD ?? "http://127.0.0.1:8787" } } },
+  vite: {
+    server: {
+      proxy: { "/api": process.env.PAPERSD ?? "http://127.0.0.1:8787" },
+      fs: { strict: false }, // a worktree may symlink node_modules from the main checkout
+    },
+  },
 });

@@ -87,6 +87,7 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-card.on { background: var(--sheet); border: 2px solid var(--frame); padding: 13px; }
 .rv-card .who { font: 400 12px/16px var(--mono); text-transform: uppercase; color: var(--label); }
 .rv-card .note { font: 400 14px/20px var(--ui); }
+.rv-card ins { color: var(--keep-ink); text-decoration: underline 2px var(--keep); text-underline-position: from-font; }
 .rv-card .st { font: 400 12px/16px var(--mono); text-transform: uppercase; color: var(--soft); }
 .st.ready, .st.resolved { color: var(--keep); }
 .st.writing, .st.reading { color: var(--orange); }
@@ -117,7 +118,7 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-edge.loud { background: var(--sheet); border: 2px solid var(--frame); }
 .rv-edge .mono.dotted, .rv-edge .mono.alert { color: var(--accent); }
 .rv-edge h2 { font: 700 17px/22px var(--ui); }
-.rv-edge p { font: 400 14px/20px var(--ui); color: var(--body); }
+.rv-edge p:not(.mono) { font: 400 14px/20px var(--ui); color: var(--body); }
 .rv-solo { padding: 48px var(--pad); display: flex; justify-content: center; }
 
 /* Revision (R3) */
@@ -183,6 +184,7 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-table { background: var(--panel); border: 2px solid var(--frame); }
 .rv-table .tr { display: flex; align-items: center; gap: 20px; padding: 16px 20px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
 .rv-table .tr.th { background: none; border-bottom: 2px solid var(--frame); padding-block: 12px; font: 400 12px/16px var(--mono); text-transform: uppercase; color: var(--soft); }
+.rv-table .th > span { font: inherit; color: inherit; }
 .rv-table .c0 { flex: 0 0 40px; }
 .rv-table .c1 { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rv-table .c1 b { font: 600 15px/20px var(--ui); }
@@ -206,10 +208,10 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-offer { background: var(--sheet); border: 2px solid var(--frame); max-width: 620px; }
 .rv-offer .top { padding: 28px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 12px; }
 .rv-offer .top h3 { font: 800 30px/34px var(--ui); letter-spacing: -0.03em; }
-.rv-offer .top p, .rv-offer .low p { font: 400 15px/22px var(--ui); color: var(--body); }
+.rv-offer .top p:not(.mono), .rv-offer .low p:not(.mono) { font: 400 15px/22px var(--ui); color: var(--body); }
 .rv-offer .low { background: var(--panel); padding: 28px; display: flex; flex-direction: column; gap: 10px; }
-.rv-offer .low p { font-size: 14px; line-height: 20px; }
-.rv-offer .low .mono + p { margin-top: -4px; }
+.rv-offer .low p:not(.mono) { font-size: 14px; line-height: 20px; }
+
 .rv-offer .low .mono:not(:first-child) { padding-top: 6px; }
 .rv-offer .rv-row { padding-top: 10px; gap: 12px; }
 .rv-offer .rv-btn { padding: 11px 18px; font-weight: 700; }

@@ -94,6 +94,7 @@ function head() {
     h("div.t", h("h1", P.title), h("span.mono", meta)),
     h("nav", { "aria-label": "Paper" },
       !onLatest() && h("a", { href: `?id=${id}` }, `Latest is V${latest} →`),
+      signedIn && h("a", { href: `${base}account/merge/?ids=${id}` }, "Merge…"),
       P.mine && h("a", { href: `${base}account/versions/?id=${id}` }, `Versions (${latest})`),
       !P.mine && signedIn && h("span.mono", "Select text to annotate"),
     ),
@@ -119,7 +120,7 @@ function strip() {
     if (waiting) text.push(` ${plural(waiting, "note waits", "notes wait")} for the Agent and ${waiting === 1 ? "joins" : "join"} the next one.`);
     action = h("button.rv-cta", { type: "button", onclick: review, disabled: !!busy }, busy === "revision" ? "The Agent is combining them…" : "Review revision →");
   } else if (waiting) {
-    text.push(h("b", `${plural(waiting, "note is", "notes are")} waiting for the Agent.`), " Nothing is lost. You can still approve a revision made from the suggestions that are ready.");
+    text.push(h("b", `${plural(waiting, "note is", "notes are")} waiting for the Agent.`), " Nothing is lost. They join the next revision once the Agent is back.");
     action = h("button.rv-link", { type: "button", onclick: retry, disabled: !!busy }, busy === "retry" ? "Asking…" : "Try the Agent again");
   } else if (writing) {
     text.push(h("b", `The Agent is writing ${plural(writing, "suggestion", "suggestions")}.`), " They show up here when they're ready.");

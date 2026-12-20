@@ -186,7 +186,7 @@ function bar() {
       h("a.rv-cta", { href: `${base}account/draft/?id=${R.paper}` }, "Back to the draft →"));
   }
   if (stale()) {
-    return h("div.rv-bar", h("p", h("b", `Out of date: V${latest} was added after this revision was made. `), `Approve is off. Ask for a new revision on V${latest}; the suggestions are kept.`),
+    return h("div.rv-bar", h("p", h("b", `Out of date: V${latest} was added after this revision was made. `), `Approve is off. Its notes stay on V${R.baseVersion}; they don't move to V${latest} on their own.`),
       h("a.rv-cta", { href: `${base}account/draft/?id=${R.paper}` }, `Open V${latest} →`));
   }
   const n = R.changes.filter(made).length;
