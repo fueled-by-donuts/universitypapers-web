@@ -35,6 +35,8 @@ import Papers from "../../layouts/Papers.astro";
       </form>
       <ol class="list" id="results"></ol>
       <div class="actions">
+        <a href={`${import.meta.env.BASE_URL}account/inbox/`}>Inbox</a>
+        <a href={`${import.meta.env.BASE_URL}account/merge/`}>Merge drafts</a>
         <button type="button" id="sign-out">Sign out</button>
       </div>
     </div>
@@ -50,6 +52,7 @@ import Papers from "../../layouts/Papers.astro";
     .account details > summary::-webkit-details-marker { display: none; }
     .account .body { white-space: pre-wrap; font: 400 1.05rem/1.6 var(--serif); color: var(--body); max-width: 40em; padding-bottom: 24px; }
     .account .draft { color: var(--ink); background: var(--orange); padding: 1px 6px; }
+    .account .open { display: inline-block; margin: 0 0 12px; font: 600 14px/18px var(--ui); }
   </style>
 
   <script>
@@ -185,7 +188,12 @@ import Papers from "../../layouts/Papers.astro";
       summary.append(h3, meta, why);
       const body = document.createElement("div");
       body.className = "body";
-      details.append(summary, body);
+      // Annotate it, or review its notes if it's yours.
+      const open = document.createElement("a");
+      open.className = "open";
+      open.href = `${import.meta.env.BASE_URL}account/draft/?id=${r.paperId}`;
+      open.textContent = "Open to annotate and review →";
+      details.append(summary, open, body);
       details.addEventListener("toggle", async () => {
         if (!details.open || body.textContent) return;
         body.textContent = "Loading…";
