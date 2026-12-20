@@ -100,6 +100,8 @@ export function words(text: string): number {
 export interface Change {
   seq: number;
   suggestion?: string;
+  annotation?: string;
+  authorHandle?: string; // who wrote the note the suggestion answers
   start: number; // bytes into the base version
   stop: number;
   old: string;
@@ -178,6 +180,7 @@ export interface Annotation {
   versionId: string;
   version: number;
   author: string;
+  authorHandle: string;
   start: number;
   stop: number;
   quote: string;
@@ -185,6 +188,8 @@ export interface Annotation {
   intent: Intent;
   intentBy: "agent" | "reader" | "";
   status: "open" | "resolved" | "waiting";
+  /** Set when a version added by hand no longer has the passage. */
+  resolvedReason?: string;
   created: number;
   suggestion: { id: string; replacement: string | null; noteFromAuthor?: string } | null;
 }
@@ -215,12 +220,10 @@ export const intentMeaning: Record<Exclude<Intent, "">, string> = {
   clarify: "The passage is unclear. The Agent writes a clearer version for the author to approve.",
 };
 
-/** Readers named by when they first annotated: the API gives ids, not names. */
+/** Each annotation author's handle, by account id. */
 export function readerNames(list: Annotation[]): Map<string, string> {
   const names = new Map<string, string>();
-  for (const a of [...list].sort((x, y) => x.created - y.created)) {
-    if (!names.has(a.author)) names.set(a.author, `Reader ${String.fromCharCode(65 + (names.size % 26))}`);
-  }
+  for (const a of list) if (a.authorHandle) names.set(a.author, a.authorHandle);
   return names;
 }
 

@@ -2,7 +2,7 @@
 // papersd counts spans in UTF-8 bytes; the page counts UTF-16 units. These pin the crossing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Offsets, blocks, section, preview, joined, segments, state, tally, type Change } from "../src/papers/review-core.ts";
+import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, type Annotation, type Change } from "../src/papers/review-core.ts";
 
 const enc = new TextEncoder();
 const bytes = (s: string) => enc.encode(s).length;
@@ -84,4 +84,12 @@ test("an annotation's state follows status, then intent, then the suggestion", (
   assert.equal(state({ ...a, status: "waiting" }), "waiting");
   assert.equal(state({ ...a, intent: "remark", suggestion: null }), "remark");
   assert.equal(state({ ...a, intent: "" }), "reading");
+});
+
+test("readers are named by their handle, keyed by account id", () => {
+  const a = (author: string, authorHandle: string) => ({ author, authorHandle }) as Annotation;
+  const names = readerNames([a("u1", "ann"), a("u2", "bob"), a("u1", "ann")]);
+  assert.equal(names.get("u1"), "ann");
+  assert.equal(names.get("u2"), "bob");
+  assert.equal(names.size, 2);
 });
