@@ -1,0 +1,12 @@
+{
+  "name": "universitypapers-acme",
+  "account_id": "a359d76b5272b3736604d8298f0f9610",
+  "compatibility_date": "2026-11-01",
+  "main": "./index.js",
+  "workers_dev": false,
+  // More specific than the site's routes, so these win for the challenge path only.
+  "routes": [
+    { "pattern": "universitypapers.ai/.well-known/acme-challenge/*", "zone_name": "universitypapers.ai" },
+    { "pattern": "www.universitypapers.ai/.well-known/acme-challenge/*", "zone_name": "universitypapers.ai" }
+  ]
+}
