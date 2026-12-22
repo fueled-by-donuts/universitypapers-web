@@ -1,0 +1,13 @@
+---
+import Papers from "../../../layouts/Papers.astro";
+import "../../../styles/review.css";
+---
+
+<Papers mode="find" title="Revision · University Papers" description="Keep, drop or send back each change, then approve." query>
+  <div class="rv" id="review" aria-live="polite">
+    <div class="rv-solo"><p class="rv-hint">Loading the revision…</p></div>
+  </div>
+  <script>
+    import "../../../papers/review-revision";
+  </script>
+</Papers>

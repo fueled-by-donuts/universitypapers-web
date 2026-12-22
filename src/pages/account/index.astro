@@ -5,7 +5,7 @@ import Papers from "../../layouts/Papers.astro";
 <Papers
   mode="find"
   title="Your papers · University Papers"
-  description="Sign in with a passkey to search your own papers, drafts included."
+  description="Sign in with a passkey to read, share and review your papers."
   query
 >
   <section class="search account">
@@ -26,6 +26,11 @@ import Papers from "../../layouts/Papers.astro";
     </div>
 
     <div id="signed-in" hidden>
+      <div class="actions">
+        <a href={`${import.meta.env.BASE_URL}account/inbox/`} id="inbox">Inbox</a>
+        <a href={`${import.meta.env.BASE_URL}account/merge/`}>Merge drafts</a>
+        <button type="button" id="sign-out">Sign out</button>
+      </div>
       <form id="mine" role="search">
         <label class="mono" for="q">Search your papers and every public one</label>
         <div class="field">
@@ -34,9 +39,7 @@ import Papers from "../../layouts/Papers.astro";
         </div>
       </form>
       <ol class="list" id="results"></ol>
-      <div class="actions">
-        <button type="button" id="sign-out">Sign out</button>
-      </div>
+      <div id="papers" class="mine"></div>
     </div>
   </section>
 
@@ -50,9 +53,24 @@ import Papers from "../../layouts/Papers.astro";
     .account details > summary::-webkit-details-marker { display: none; }
     .account .body { white-space: pre-wrap; font: 400 1.05rem/1.6 var(--serif); color: var(--body); max-width: 40em; padding-bottom: 24px; }
     .account .draft { color: var(--ink); background: var(--orange); padding: 1px 6px; }
+    .mine :global(h2) { font: 700 19px/24px var(--ui); margin: 36px 0 8px; }
+    .mine :global(ol) { list-style: none; border-top: 2px solid var(--frame); }
+    .mine :global(li) { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .mine :global(.title) { font: 600 16px/22px var(--ui); color: var(--ink); text-decoration: none; }
+    .mine :global(.title:hover) { text-decoration: underline; }
+    .mine :global(.meta) { grid-column: 1; font: 400 13px/18px var(--ui); color: var(--soft); }
+    .mine :global(.todo) { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 600 13px/18px var(--ui); background: var(--orange); color: #1c1c1a; padding: 4px 8px; text-decoration: none; }
+    .mine :global(button) { margin-top: 14px; }
+    @media (max-width: 600px) {
+      .mine :global(li) { grid-template-columns: 1fr; }
+      .mine :global(.todo) { grid-column: 1; grid-row: auto; justify-self: start; }
+    }
+    .account .open { display: inline-block; margin: 0 0 12px; font: 600 14px/18px var(--ui); }
   </style>
 
   <script>
+    import { home } from "../../papers/review-home";
+
     // Sign-in with passkeys against papersd (universitypapers.ai/api). The
     // browser and the device do the cryptography; papersd keeps the public key.
     type Json = Record<string, any>;
@@ -104,13 +122,18 @@ import Papers from "../../layouts/Papers.astro";
       $("signed-out").hidden = me.signedIn;
       $("signed-in").hidden = !me.signedIn;
       if (me.signedIn) {
-        say(`Signed in as ${me.handle}. Searches here include your drafts and private papers.`);
-        $<HTMLInputElement>("q").focus();
+        // Sent here to sign in by a shared draft: go back to it.
+        const next = sessionStorage.getItem("after-sign-in");
+        sessionStorage.removeItem("after-sign-in");
+        if (next?.startsWith(`${import.meta.env.BASE_URL}account/draft/#link=`)) return void location.assign(next);
+        say(`Signed in as ${me.handle}.`);
+        $("inbox").textContent = me.unseen ? `Inbox (${me.unseen} new)` : "Inbox";
+        home($("papers")).catch(failed);
       } else if (!supported()) {
         say("This browser can't use passkeys. Try a current Safari, Chrome, Edge or Firefox.");
         $("signed-out").hidden = true;
       } else {
-        say("Sign in to search your own papers, drafts included.");
+        say("Sign in to see your papers, drafts included.");
       }
     }
 
@@ -185,7 +208,12 @@ import Papers from "../../layouts/Papers.astro";
       summary.append(h3, meta, why);
       const body = document.createElement("div");
       body.className = "body";
-      details.append(summary, body);
+      // Annotate it, or review its notes if it's yours.
+      const open = document.createElement("a");
+      open.className = "open";
+      open.href = `${import.meta.env.BASE_URL}account/draft/?id=${r.paperId}`;
+      open.textContent = "Open to annotate and review →";
+      details.append(summary, open, body);
       details.addEventListener("toggle", async () => {
         if (!details.open || body.textContent) return;
         body.textContent = "Loading…";
@@ -211,6 +239,7 @@ import Papers from "../../layouts/Papers.astro";
     $("sign-out").addEventListener("click", async () => {
       await api("auth/logout", {}).catch(() => {});
       $("results").replaceChildren();
+      $("papers").replaceChildren();
       show({ signedIn: false });
     });
 
