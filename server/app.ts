@@ -3,6 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { api } from "./api.ts";
 import { DiskCache } from "./cache.ts";
 import { PROXIED, oa, ttl, type OaConfig } from "./oa.ts";
 import { IMAGE, imageKey, tagsFor } from "./preview.ts";
@@ -17,6 +18,8 @@ export interface Config {
   openalexOrigin: string;
   openalexKey?: string;
   cacheBytes?: number;
+  /** papersd inside the cluster; /api/* is forwarded to it. */
+  papersd?: string;
 }
 
 const PREFIX = "/oa/";
@@ -63,6 +66,8 @@ export function makeApp(cfg: Config): { server: Server; cache: DiskCache } {
     const read = req.method === "GET" || req.method === "HEAD";
 
     if (url.pathname === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end("ok");
+
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return api(req, res, url, { papersd: cfg.papersd, cache });
 
     if (url.pathname.startsWith(PREFIX)) {
       if (!read) return void res.writeHead(405, { allow: "GET, HEAD" }).end("GET only");

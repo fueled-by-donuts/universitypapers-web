@@ -8,6 +8,7 @@ const { server } = makeApp({
   publicOrigin: env.PUBLIC_ORIGIN ?? "https://universitypapers.ai",
   openalexOrigin: env.OPENALEX_ORIGIN ?? "https://api.openalex.org",
   openalexKey: env.OPENALEX_KEY || undefined,
+  papersd: env.PAPERSD_URL || undefined,
   cacheBytes: env.CACHE_MB ? Number(env.CACHE_MB) * 1024 * 1024 : undefined,
 });
 if (!env.OPENALEX_KEY) console.warn(JSON.stringify({ at: "start", warning: "OPENALEX_KEY is not set; OpenAlex requests go unauthenticated" }));

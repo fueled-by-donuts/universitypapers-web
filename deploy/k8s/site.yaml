@@ -57,6 +57,8 @@ spec:
           env:
             - { name: PUBLIC_ORIGIN, value: "https://universitypapers.ai" }
             - { name: CACHE_MB, value: "768" }
+            # papersd, the store and search, in its own namespace; /api/* is forwarded to it.
+            - { name: PAPERSD_URL, value: "http://papersd.papers.svc.cluster.local:8787" }
             - name: OPENALEX_KEY
               valueFrom: { secretKeyRef: { name: openalex, key: key, optional: true } }
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
