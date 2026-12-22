@@ -2,7 +2,7 @@
 // papersd counts spans in UTF-8 bytes; the page counts UTF-16 units. These pin the crossing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, type Annotation, type Change } from "../src/papers/review-core.ts";
+import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, needsDecision, doubt, groups, ending, type InboxItem, type Annotation, type Change } from "../src/papers/review-core.ts";
 
 const enc = new TextEncoder();
 const bytes = (s: string) => enc.encode(s).length;
@@ -92,4 +92,26 @@ test("readers are named by their handle, keyed by account id", () => {
   assert.equal(names.get("u1"), "ann");
   assert.equal(names.get("u2"), "bob");
   assert.equal(names.size, 2);
+});
+
+test("a change the Agent couldn't support waits for a decision", () => {
+  const c = { seq: 1, start: 0, stop: 1, old: "a", new: "b" };
+  assert.equal(needsDecision(c), false);
+  assert.equal(needsDecision({ ...c, gap: true }), true);
+  assert.equal(needsDecision({ ...c, unsupported: ["1520"] }), true);
+  assert.equal(needsDecision({ ...c, unsupported: ["1520"], decision: "keep" }), false);
+  assert.match(doubt({ unsupported: ["1520", "1530"] }), /1520, 1530/);
+  assert.equal(doubt({}), "");
+});
+
+test("the inbox groups one person's notes on one paper, and nothing else", () => {
+  const i = (o: Partial<InboxItem>): InboxItem => ({ id: "", kind: "note", actorHandle: "ann", paper: "p", created: 0, seen: false, ...o });
+  const g = groups([i({}), i({}), i({ seen: true }), i({ kind: "made" }), i({ kind: "made" }), i({ paper: "q" }), i({ actorHandle: "bo", paper: "q" })]);
+  assert.deepEqual(g.map((x) => x.length), [2, 1, 1, 1, 1, 1]);
+});
+
+test("a resolved note says how it ended", () => {
+  const a = { outcome: "made", outcomeVersion: 2 } as Annotation;
+  assert.equal(ending(a), "✓ Changed in V2");
+  assert.match(ending({ resolvedReason: "the passage is not in version 3" } as Annotation), /version 3/);
 });

@@ -1,13 +1,10 @@
-// Merge (M1): pick drafts you can open and the exact version of each; the
-// result is a new private draft that records those versions (lineage). Then
-// "Built from" (M2, ?built=<paper>) shows what went in, read from papersd's
-// lineage, so it works for anyone who can open the paper, any time after. papersd takes the merged text from
-// the page: the starting text is the chosen versions one after another, and
-// the Agent's work on it goes through annotations and revisions as usual.
-// Who gets a co-author offer is papersd's rule (every other source owner, at
-// merge time); this page only reports it.
+// Merge (M1): pick papers and the exact version of each. The Agent writes the
+// merged text in the background (?proposal=<id>), you read it, and only your
+// approval makes the new private draft. "Built from" (M2, ?built=<paper>)
+// then shows what went in, read from papersd's lineage, for anyone who can
+// open the paper. Who gets a co-author offer, and when, is papersd's rule.
 
-import { api, paper, h, param, base, explain, type Paper } from "./review-api";
+import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
 import { words } from "./review-core";
 
 interface Source {
@@ -20,6 +17,7 @@ interface Source {
 const root = document.getElementById("review")!;
 let sources: Source[] = [];
 let found: Json[] = [];
+let recent: Json[] = []; // your latest papers, offered before you search
 let title = "";
 let busy = "";
 let error = "";
@@ -65,16 +63,7 @@ const blocked = (s: Source) => s.on && !s.latest.mine && !s.at.published;
 function credit(s: Source) {
   if (s.latest.mine) return "Author";
   if (!s.at.published) return h("span", { style: "color: var(--accent)" }, "Unpublished: needs their permission. Pick a published version.");
-  return "Co-author offer when you merge";
-}
-
-/** The merged draft's starting text: each source under its own heading, without its title line. */
-function compose(t: string, chosen: Source[]) {
-  const parts = chosen.map((s) => {
-    const body = s.at.body.replace(/^\s*#\s[^\n]*\n+/, "");
-    return `## ${s.at.title} (V${s.n})\n\n${body.trim()}`;
-  });
-  return `# ${t}\n\n${parts.join("\n\n")}\n`;
+  return "Co-author offer when you approve";
 }
 
 async function merge() {
@@ -84,10 +73,9 @@ async function merge() {
   error = "";
   render();
   try {
-    const { id } = await api("papers/merge", { sources: chosen.map((s) => s.at.versionId), title: title.trim(), body: compose(title.trim(), chosen) });
-    history.replaceState(null, "", `?built=${id}`);
-    await builtFrom(id, true);
-    return;
+    const m = (await api("merges", { sources: chosen.map((s) => s.at.versionId), title: title.trim() })) as Proposal;
+    history.replaceState(null, "", `?proposal=${m.id}`);
+    return proposal(m);
   } catch (err) {
     error = explain(err, "one of these versions");
   }
@@ -108,18 +96,19 @@ function render() {
     return h("div.tr",
       h("span.c0", h("input", { type: "checkbox", checked: s.on, "aria-label": `Include ${s.latest.title}`, onchange: () => { s.on = !s.on; render(); } })),
       h("span.c1", h("b", s.at.title), h("span.mono", [s.at.published ? "Published" : "Draft", `${words(s.at.body).toLocaleString("en")} words`, s.latest.mine ? "Yours" : ""].filter(Boolean).join(" · "))),
-      h("span.c2", s.latest.mine ? "You" : "Another author"),
+      h("span.c2", s.latest.mine ? "You" : s.latest.ownerHandle),
       h("span.c3", sel),
       h("span", { class: s.latest.mine ? "c4 muted" : "c4" }, credit(s)));
   });
   const q = h("input", { id: "find", type: "search", placeholder: "Find a paper you can open", autocomplete: "off", "aria-label": "Find a paper to add" });
   const form = h("form.field", { role: "search", onsubmit: (e: Event) => { e.preventDefault(); search(q.value); } }, q, h("button", { type: "submit" }, "Find"));
-  const results = found.length
-    ? h("div.found", ...found.map((r) => h("button", { type: "button", onclick: () => add(r.paperId) }, `+ ${r.title}`, h("span", `${r.published ? "Published" : "Draft"} · V${r.version}`))))
+  const offer = found.length ? found : recent.filter((p) => !sources.some((s) => s.latest.id === p.id)).map((p) => ({ paperId: p.id, title: p.title, version: p.version, published: p.publishedVersion === p.version }));
+  const results = offer.length
+    ? h("div.found", ...offer.map((r) => h("button", { type: "button", onclick: () => add(r.paperId) }, `+ ${r.title}`, h("span", `${r.published ? "Published" : "Draft"} · V${r.version}`))))
     : null;
   const name = h("input", { id: "title", value: title, placeholder: "Title of the merged draft", "aria-label": "Title of the merged draft", oninput: (e: Event) => { title = (e.target as HTMLInputElement).value; cta.toggleAttribute("disabled", !ready()); } });
   const ready = () => chosen.length >= 2 && !!title.trim() && !busy && !chosen.some(blocked);
-  const cta = h("button.rv-cta", { type: "button", disabled: !ready(), onclick: merge }, busy ? "Merging…" : "Merge into a new draft");
+  const cta = h("button.rv-cta", { type: "button", disabled: !ready(), onclick: merge }, busy ? "Asking the Agent…" : "Write the merged text");
   const n = chosen.length;
   root.replaceChildren(
     head("The result is a new draft · sources are kept"),
@@ -133,9 +122,92 @@ function render() {
       h("div.name", h("label.mono", { for: "title" }, "Merged draft"), h("div.field", name)),
       error && h("p.rv-err", { role: "alert" }, error)),
     h("div.rv-bar",
-      h("p", "The merged draft starts as the chosen versions one after another. It starts ", h("b", "Private"), ", owned by you; annotate it and the Agent's rewrites come as revisions you approve."),
+      h("p", "The Agent writes the merged text. ", h("b", "Nothing is saved until you approve it"), "; then it's a new private draft, owned by you."),
       cta),
   );
+}
+
+interface Proposal {
+  id: string;
+  title: string;
+  status: "writing" | "ready" | "approved" | "discarded";
+  note?: string;
+  problem?: string;
+  sources: { versionId: string; paper: string; title: string; version: number; ownerHandle: string; mine: boolean }[];
+  sections: { heading: string; text: string; written: boolean; from: { source: number; heading: string }[] }[];
+  paper?: string;
+  updated: number;
+}
+
+/** The merged text the Agent proposes: read it, then approve, send back or discard. */
+function proposal(m: Proposal, asking = false, err = "") {
+  document.title = `${m.title} · merge · University Papers`;
+  const url = `merges/${m.id}`;
+  if (m.status === "approved") return void location.replace(`${base}account/merge/?built=${m.paper}`);
+  if (m.status === "discarded") {
+    return root.replaceChildren(head(m.title), h("div.rv-solo", h("div.rv-edge", h("h2", "You discarded this merge."), h("p", "The sources are unchanged."), h("p", h("a.rv-link", { href: `${base}account/merge/` }, "Start another")))));
+  }
+  const act = async (what: "rewrite" | "approve" | "discard", body: Json, btn: HTMLButtonElement) => {
+    btn.disabled = true;
+    try {
+      const next = (await api(`${url}/${what}`, body)) as Proposal;
+      if (what === "approve") {
+        history.replaceState(null, "", `?built=${next.paper}`);
+        return builtFrom(next.paper!, true);
+      }
+      proposal(next);
+    } catch (e) {
+      proposal(m, asking, explain(e, "this merge"));
+    }
+  };
+  const button = (spec: "button.rv-cta" | "button.rv-btn" | "button.rv-link", text: string, what: "rewrite" | "approve" | "discard", body: () => Json) =>
+    h(spec as "button", { type: "button", onclick: (e: Event) => act(what, body(), e.currentTarget as HTMLButtonElement) }, text);
+  const list = h("ul", ...m.sources.map((s) => h("li", h("b", s.title), ` · V${s.version} · ${s.mine ? "yours" : s.ownerHandle}`)));
+
+  if (m.status === "writing") {
+    root.replaceChildren(head(m.title, h("a", { href: `${base}account/` }, "Your papers")),
+      h("div.rv-solo", h("div.rv-edge.loud",
+        h("p.mono.dotted", m.problem ? "Waiting" : "The Agent is writing"),
+        h("h2", m.title), list,
+        h("p", m.problem || "It usually takes under a minute. You can leave this page: the text waits for you under Your papers."),
+        err && h("p.rv-err", { role: "alert" }, err),
+        h("p", button("button.rv-link", "Discard", "discard", () => ({}))))));
+    const poll = async () => {
+      if (param("proposal") !== m.id) return;
+      const next = document.hidden ? m : ((await api(url).catch(() => m)) as Proposal);
+      if (next.status === m.status && next.problem === m.problem) setTimeout(poll, m.problem ? 20_000 : 2_000);
+      else proposal(next);
+    };
+    setTimeout(poll, 2_000);
+    return;
+  }
+
+  const wrote = m.sections.filter((s) => s.written).length;
+  const others = new Set(m.sources.filter((s) => !s.mine).map((s) => s.ownerHandle));
+  const area = h("textarea", { id: "redo", rows: 3, "aria-label": "What to do differently", placeholder: "What should the Agent do differently?" });
+  const letter = (i: number) => String.fromCharCode(65 + i);
+  root.replaceChildren(
+    head(`${m.title} · not saved yet`, h("a", { href: `${base}account/` }, "Your papers")),
+    h("div.rv-strip", { role: "status" }, h("p", h("b", "The Agent wrote the merged text. "),
+      `It combined ${wrote} of ${m.sections.length} sections. The others are the sources' own words. Nothing is saved until you approve.`)),
+    h("div.rv-body",
+      h("article.rv-sheet", h("h1", { class: "rv-title" }, m.title),
+        ...m.sections.map((s) => h("section.rv-part", { class: s.written ? "rv-part written" : "rv-part" },
+          h("p.mono", `${s.written ? "Combined by the Agent from" : s.from.length > 1 ? "Side by side from" : "Word for word from"} ${s.from.map((f) => `${letter(f.source)}, ${f.heading}`).join(" + ")}`),
+          s.heading !== "Opening" && h("h2", s.heading),
+          h("div.rv-text", ...s.text.split(/\n[ \t]*\n/).map((p) => (/^#{1,6}\s/.test(p) ? h("h3", p.replace(/^#+\s+/, "")) : h("p", p))))))),
+      h("aside.rv-margin", { "aria-label": "Sources" },
+        h("p.mono", "Sources"),
+        ...m.sources.map((s, i) => h("a.rv-card", { href: `${base}account/draft/?id=${s.paper}&v=${s.version}` }, h("span.who", `${letter(i)} · V${s.version} · ${s.mine ? "yours" : s.ownerHandle}`), h("span.note", s.title))),
+        m.note && h("p.rv-hint", `You asked for: “${m.note}”`),
+        asking && h("div.rv-note", h("div.top", area), h("div.low", h("div.rv-row", button("button.rv-btn", "Write it again", "rewrite", () => ({ note: area.value })), h("button.rv-link", { type: "button", onclick: () => proposal(m) }, "Cancel")))))),
+    h("div.rv-bar",
+      h("p", "Approving saves this as V1 of a new private draft.", others.size ? ` ${[...others].join(" and ")} then ${others.size > 1 ? "get" : "gets"} a co-author offer.` : ""),
+      h("div.rv-row", err && h("span.rv-err", { role: "alert" }, err),
+        button("button.rv-link", "Discard", "discard", () => ({})),
+        !asking && h("button.rv-btn", { type: "button", onclick: () => proposal(m, true) }, "Send it back"),
+        button("button.rv-cta", "Approve → new draft", "approve", () => ({ updated: m.updated })))));
+  if (asking) area.focus();
 }
 
 /** A source version as GET /api/papers/{id}/lineage returns it. */
@@ -190,7 +262,7 @@ async function builtFrom(id: string, fresh = false) {
       h("ol.rv-line",
         ...list.map((s, i) => {
           const mine = yours(s);
-          const share = bodies[i] ? ` · ${Math.round((bodies[i] / total) * 100)}% of the starting text` : "";
+          const share = bodies[i] ? ` · ${Math.round((bodies[i] / total) * 100)}% of the sources' text` : "";
           // Only the owner knows the paper is theirs: lineage doesn't name the merged paper's owner.
           const credit = !P.mine ? "" : mine ? "Author" : kind === "fork" ? "Cited" : "Co-author offer sent";
           return h("li", { class: P.mine && mine ? null : "new" },
@@ -215,6 +287,15 @@ async function start() {
     root.replaceChildren(h("div.rv-solo", h("div.rv-edge.loud", h("p.mono", "Merge"), h("h2", "Sign in to merge drafts."), h("p", h("a.rv-link", { href: `${base}account/` }, "Sign in")))));
     return;
   }
+  const asked = param("proposal");
+  if (asked) {
+    try {
+      return proposal((await api(`merges/${asked}`)) as Proposal);
+    } catch (err) {
+      return root.replaceChildren(h("div.rv-solo", h("div.rv-edge.loud", h("p.mono.alert", "Merge"), h("h2", "This merge can't be opened."), h("p", err instanceof ApiError && err.status === 404 ? "Only the person merging can see it before it's approved." : explain(err)))));
+    }
+  }
+  recent = ((await api("papers").catch(() => ({ papers: [] }))).papers as Json[]).filter((p) => p.role === "owner").slice(0, 6);
   for (const id of (param("ids") ?? "").split(",").filter(Boolean)) await add(id);
   render();
 }

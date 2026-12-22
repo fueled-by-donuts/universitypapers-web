@@ -3,13 +3,15 @@
 // Rewrite or Clarify, writes a suggestion. The owner turns the ready
 // suggestions into one revision.
 
-import { api, paper, h, param, base, explain, ApiError, type Json, type Paper } from "./review-api";
+import { api, paper, h, param, base, explain, dialog, ApiError, type Json, type Paper } from "./review-api";
 import {
-  Offsets, blocks, section, segments, state, stateLabel, intentMeaning, readerNames, words, when,
+  Offsets, blocks, section, segments, state, stateLabel, intentMeaning, readerNames, words, when, doubt, ending,
   type Annotation, type Intent, type Block,
 } from "./review-core";
 
-const id = param("id") ?? "";
+let id = param("id") ?? "";
+// A shared link: the token sits after #, so it reaches no log and no Referer.
+const token = new URLSearchParams(location.hash.slice(1)).get("link") ?? "";
 const askedV = Number(param("v")) || undefined;
 const root = document.getElementById("review")!;
 
@@ -35,9 +37,14 @@ const onLatest = () => P.version === latest;
 
 async function load() {
   try {
-    P = await paper(id, askedV);
+    if (token) {
+      P = (await api("links/open", { token })) as Paper;
+      id = P.id;
+    } else P = await paper(id, askedV);
   } catch (err) {
-    return edge("Can't open", "Only people who can open this draft can annotate it.", explain(err, "this draft"));
+    return token && err instanceof ApiError && err.status === 404
+      ? edge("Link off", "This link doesn't work any more.", "The author turned it off, or it was cut short when it was copied. Ask them for a new one.")
+      : edge("Can't open", "Only people who can open this draft can annotate it.", explain(err, "this draft"));
   }
   latest = askedV ? (await paper(id).catch(() => P)).version : P.version;
   at = new Offsets(P.body);
@@ -46,6 +53,9 @@ async function load() {
   const who: Json = await api("me").catch(() => ({ signedIn: false }));
   signedIn = !!who.signedIn;
   me = who.id ?? "";
+  // Signed in, the paper is in Your papers from now on and the link has done its job.
+  if (token && signedIn) history.replaceState(null, "", `?id=${id}`);
+  if (P.mine || P.role === "coauthor" || !token) active = param("note") ?? "";
   const [, lineage] = await Promise.all([
     loadAnnotations(),
     api(`papers/${id}/lineage`).then((r) => r.sources as unknown[]).catch(() => []),
@@ -57,6 +67,7 @@ async function load() {
     if (r) openRev = { id: r.id, created: r.created };
   }
   render();
+  if (active) document.querySelector(`mark[data-ann="${active}"]`)?.scrollIntoView({ block: "center" });
   if (signedIn) setInterval(poll, 20_000);
 }
 
@@ -95,13 +106,17 @@ function render() {
 
 function head() {
   const vis = P.published ? "Published" : "Draft";
-  const meta = [`${vis} V${P.version}`, P.mine ? P.visibility : "", P.mine ? "yours" : ""].filter(Boolean).join(" · ");
+  const whose = P.mine ? "yours" : P.role === "coauthor" ? `you co-author this with ${P.ownerHandle}` : `by ${P.ownerHandle}`;
+  const open = P.mine && !P.published ? { private: "only you", link: "shared by link", team: "shared with your team", public: "public" }[P.visibility] : "";
+  const meta = [`${vis} V${P.version}`, open, whose].filter(Boolean).join(" · ");
   return h("div.rv-head",
     h("div.t", h("h1", P.title), h("span.mono", meta)),
     h("nav", { "aria-label": "Paper" },
       !onLatest() && h("a", { href: `?id=${id}` }, `Latest is V${latest} →`),
       sources > 0 && h("a", { href: `${base}account/merge/?built=${id}` }, `Built from ${sources}`),
-      signedIn && h("a", { href: `${base}account/merge/?ids=${id}` }, "Merge…"),
+      signedIn && (P.mine || P.published) && h("a", { href: `${base}account/merge/?ids=${id}` }, "Merge…"),
+      P.mine && h("button", { type: "button", onclick: share }, "Share"),
+      P.mine && onLatest() && !P.published && h("button", { type: "button", onclick: publish }, `Publish V${P.version}`),
       P.mine && h("a", { href: `${base}account/versions/?id=${id}` }, `Versions (${latest})`),
       !P.mine && signedIn && h("span.mono", "Select text to annotate"),
     ),
@@ -172,7 +187,7 @@ function margin() {
   if (!signedIn) {
     kids.push(h("div.rv-edge", h("p.mono", "Annotate"), h("h2", "Sign in to annotate."),
       h("p", "Notes are tied to your passkey, so the author knows who wrote them."),
-      h("p", h("a.rv-link", { href: `${base}account/` }, "Sign in"))));
+      h("p", h("a.rv-link", { href: `${base}account/`, onclick: comeBack }, "Sign in"))));
   } else if (pending) {
     kids.push(composer());
   } else {
@@ -184,10 +199,23 @@ function margin() {
     kids.push(h("p.mono", label));
     if (!list.length && !pending) kids.push(h("p.rv-hint", P.mine ? "No notes on this version yet. Readers annotate by selecting text." : "Select any passage to write a note on it."));
     for (const a of list) kids.push(card(a));
-    const elsewhere = anns.length - list.length;
-    if (elsewhere) kids.push(h("p.rv-hint", `${elsewhere} more on other versions.`));
+    const elsewhere = anns.filter((a) => !here(a)).sort((a, b) => b.version - a.version || b.created - a.created);
+    if (elsewhere.length) {
+      kids.push(h("p.mono", "On other versions"));
+      for (const a of elsewhere) kids.push(past(a));
+    }
   }
   return h("aside.rv-margin", { "aria-label": "Annotations" }, ...kids);
+}
+
+/** A note on another version, with how it ended. */
+function past(a: Annotation) {
+  const done = a.status === "resolved";
+  return h("a.rv-card", { href: `?id=${id}&v=${a.version}&note=${a.id}` },
+    h("span.who", `${who(a)} · on V${a.version}`),
+    h("span.note", a.note),
+    a.outcome === "made" && a.outcomeText && h("span.note", h("ins", a.outcomeText)),
+    h(`span.st.${done && a.outcome === "made" ? "resolved" : "remark"}` as "span", done ? ending(a) : stateLabel[state(a)]));
 }
 
 function who(a: Annotation) {
@@ -208,7 +236,12 @@ function card(a: Annotation) {
     kids.push(h("span.rv-hint", `On “${clip(a.quote, 120)}”`));
     if (a.suggestion?.replacement != null) kids.push(h("span.note", h("ins", a.suggestion.replacement)));
   }
-  kids.push(h(`span.st.${s}`, stateLabel[s]));
+  const g = a.suggestion;
+  if (P.mine && s !== "resolved" && g?.noteFromAuthor) {
+    kids.push(h("span.rv-hint", `↺ You sent it back: “${clip(g.noteFromAuthor, 120)}”${g.replacement != null && g.replacement === g.previous ? " The Agent returned the same text." : ""}`));
+  }
+  if (P.mine && s === "ready" && doubt(g!)) kids.push(h("span.doubt", doubt(g!)));
+  kids.push(h(`span.st.${s}`, s === "resolved" ? ending(a) : stateLabel[s]));
   return h("button.rv-card", { type: "button", class: on ? "rv-card on" : "rv-card", "aria-pressed": String(on), onclick: () => pick(a.id) }, ...kids);
 }
 
@@ -249,17 +282,116 @@ function detail(a: Annotation) {
     low.push(h("p.mono.dotted", a.intentBy === "reader" ? "You marked this as" : "The Agent read this as"), seg);
     if (a.intent) low.push(h("p", intentMeaning[a.intent as Exclude<Intent, "">]));
     if (s === "ready") low.push(h("p.mono", "Suggested text"), h("p.sugg", a.suggestion!.replacement!));
+    if (s === "ready" && a.suggestion!.gap) low.push(h("p.rv-hint", "The Agent left a gap where it had no fact to go on. The author fills it in."));
     if (s === "writing") low.push(h("p.rv-hint", "The Agent is writing the suggestion."));
     if (a.status !== "resolved") low.push(h("p.rv-hint", "Wrong reading? Tap another one."));
-    else low.push(h("p.rv-hint", a.resolvedReason
-      ? `Resolved: ${a.resolvedReason}. The author changed the text by hand.`
-      : "The author approved a revision that settled this note."));
+    else {
+      if (a.outcome === "made" && a.outcomeText) low.push(h("p.mono", "It now reads"), h("p.sugg", a.outcomeText));
+      low.push(h("p.rv-hint", ending(a)));
+    }
   }
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" },
     h("p.mono", `Your note · posted ${when(a.created)}`),
     h("div.rv-note", { class: busy === "intent" ? "rv-note rv-busy" : "rv-note" }, h("div.top", a.note), h("div.low", ...low)),
     h("div.rv-row", h("button.rv-cta", { type: "button", onclick: () => pick("") }, "Done")),
   );
+}
+
+// ---- Sharing and publishing ----
+
+/** Signing in from a shared link comes back to it. The token stays in this tab. */
+function comeBack() {
+  if (token) sessionStorage.setItem("after-sign-in", `${base}account/draft/#link=${token}`);
+}
+
+interface Sharing {
+  visibility: string;
+  token?: string;
+  people: { handle: string; role: "reader" | "coauthor" }[];
+}
+
+async function share() {
+  let s: Sharing;
+  let err = "";
+  let copied = false;
+  let off = false; // asked to turn it off, not yet confirmed
+  try {
+    s = (await api(`papers/${id}/share`)) as Sharing;
+  } catch (e) {
+    error = explain(e);
+    return render();
+  }
+  dialog("Share the draft", (redraw) => {
+    const set = async (link: boolean) => {
+      try {
+        s = (await api(`papers/${id}/share`, { link })) as Sharing;
+        P.visibility = s.visibility;
+        err = "";
+      } catch (e) {
+        err = explain(e);
+      }
+      off = copied = false;
+      redraw();
+      render();
+    };
+    const kids: (Node | string)[] = [];
+    if (s.token) {
+      const url = `${location.origin}${base}account/draft/#link=${s.token}`;
+      const field = h("input", { readonly: true, value: url, "aria-label": "Link to the draft", onfocus: (e: Event) => (e.target as HTMLInputElement).select() });
+      const copy = async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          copied = true;
+          redraw();
+        } catch {
+          field.focus(); // selected, ready to copy by hand
+        }
+      };
+      kids.push(h("p", "Anyone with this link can read the drafts. To leave notes they sign in."),
+        h("div.rv-row.link", field, h("button.rv-cta", { type: "button", onclick: copy }, copied ? "Copied" : "Copy link")));
+    } else if (s.visibility === "private") {
+      kids.push(h("p", P.published ? "The published version is open to anyone. Only you can open the drafts after it." : "Only you can open this draft."),
+        h("div.rv-row", h("button.rv-cta", { type: "button", onclick: () => set(true) }, "Create a link")));
+    } else kids.push(h("p", `The drafts are open to ${s.visibility === "team" ? "your team" : "anyone"}.`));
+    if (s.people.length) {
+      kids.push(h("p.mono", "Who has it"), h("ul", ...s.people.map((p) => h("li", h("b", p.handle), p.role === "coauthor" ? " · co-author" : " · opened the link"))));
+    }
+    if (s.token) {
+      kids.push(off
+        ? h("div.rv-row", h("p", "The link stops working for everyone who has it. Co-authors keep their access."),
+            h("button.rv-btn", { type: "button", onclick: () => set(false) }, "Turn it off"), h("button.rv-link", { type: "button", onclick: () => { off = false; redraw(); } }, "Keep it"))
+        : h("div.rv-row", h("button.rv-link", { type: "button", onclick: () => { off = true; redraw(); } }, "Turn the link off")));
+    }
+    if (err) kids.push(h("p.rv-err", { role: "alert" }, err));
+    return kids;
+  });
+}
+
+function publish() {
+  let err = "";
+  let sending = false;
+  const open = anns.filter((a) => here(a) && a.status !== "resolved").length;
+  dialog(`Publish V${P.version}?`, (redraw) => {
+    const go = async () => {
+      sending = true;
+      redraw();
+      try {
+        await api(`papers/${id}/publish`, { version: P.version });
+        location.href = `${base}account/draft/?id=${id}`;
+        location.reload();
+      } catch (e) {
+        err = explain(e);
+        sending = false;
+        redraw();
+      }
+    };
+    return [
+      h("p", "Anyone can read it from then on, and it's for good: a published version can't be edited, made private again or deleted. You can still add new drafts and publish them later."),
+      open ? h("p", h("b", `${open} note${open === 1 ? " is" : "s are"} still open on this version.`)) : "",
+      h("div.rv-row", h("button.rv-cta", { type: "button", disabled: sending, onclick: go }, sending ? "Publishing…" : `Publish V${P.version} for good`)),
+      err ? h("p.rv-err", { role: "alert" }, err) : "",
+    ];
+  });
 }
 
 // ---- Actions ----
@@ -383,5 +515,5 @@ root.addEventListener("click", (e) => {
   if (m && m.dataset.ann && getSelection()?.isCollapsed) pick(m.dataset.ann);
 });
 
-if (!id) edge("No paper", "Open a paper from Your papers.", "This page shows one paper at a time.");
+if (!id && !token) edge("No paper", "Open a paper from Your papers.", "This page shows one paper at a time.");
 else load();

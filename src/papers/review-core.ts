@@ -108,6 +108,20 @@ export interface Change {
   new: string;
   decision?: "" | "keep" | "drop" | "request";
   requestNote?: string;
+  /** Figures and names neither the paper nor a note has. */
+  unsupported?: string[];
+  /** The Agent left a fact for the author to fill in. */
+  gap?: boolean;
+}
+
+/** Whether approval waits for a decision on this change (papersd Approve refuses until then). */
+export const needsDecision = (c: Change) => !c.decision && (!!c.gap || !!c.unsupported?.length);
+
+/** What to tell the author about text the Agent couldn't support, or "". */
+export function doubt(x: { unsupported?: string[]; gap?: boolean }): string {
+  if (x.unsupported?.length) return `Not in the paper or in any note: ${x.unsupported.join(", ")}. The Agent may have made ${x.unsupported.length === 1 ? "it" : "them"} up.`;
+  if (x.gap) return "The Agent needs a fact from you. Send it back with the fact in your note.";
+  return "";
 }
 
 /** A run of the text a revision would produce: unchanged, new from change seq, or a marker where change seq was sent back. */
@@ -191,7 +205,45 @@ export interface Annotation {
   /** Set when a version added by hand no longer has the passage. */
   resolvedReason?: string;
   created: number;
-  suggestion: { id: string; replacement: string | null; noteFromAuthor?: string } | null;
+  suggestion: { id: string; replacement: string | null; noteFromAuthor?: string; previous?: string; unsupported?: string[]; gap?: boolean } | null;
+  /** How an approval settled it, in which version, and what the passage reads there. */
+  outcome?: "made" | "dropped";
+  outcomeVersion?: number;
+  outcomeText?: string;
+}
+
+/** How a resolved note ended, for the person who wrote it. */
+export function ending(a: Annotation): string {
+  if (a.outcome === "made") return `✓ Changed in V${a.outcomeVersion}`;
+  if (a.outcome === "dropped") return "The author kept the text as it was";
+  return a.resolvedReason ? `Closed: ${a.resolvedReason}` : "✓ Resolved";
+}
+
+// ---- Inbox ----
+
+export interface InboxItem {
+  id: string;
+  kind: "note" | "made" | "dropped" | "gone" | "accepted" | "declined";
+  actorHandle: string;
+  paper: string;
+  title?: string; // empty when you can no longer read it
+  version?: number;
+  annotation?: string;
+  quote?: string;
+  note?: string;
+  created: number;
+  seen: boolean;
+}
+
+/** Items newest first, with one person's run of notes on one paper as a single group. New and seen notes stay apart. */
+export function groups(items: InboxItem[]): InboxItem[][] {
+  const out: InboxItem[][] = [];
+  for (const i of items) {
+    const g = out[out.length - 1]?.[0];
+    if (g && i.kind === "note" && g.kind === "note" && g.paper === i.paper && g.actorHandle === i.actorHandle && g.seen === i.seen) out[out.length - 1].push(i);
+    else out.push([i]);
+  }
+  return out;
 }
 
 export type State = "resolved" | "waiting" | "reading" | "remark" | "writing" | "ready";

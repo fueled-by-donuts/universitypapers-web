@@ -3,7 +3,7 @@
 // and approves. Undecided changes are kept (papersd Approve).
 
 import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
-import { Offsets, blocks, section, preview, joined, made, tally, readerNames, segments, type Annotation, type Change } from "./review-core";
+import { Offsets, blocks, section, preview, joined, made, needsDecision, doubt, tally, readerNames, segments, type Annotation, type Change } from "./review-core";
 
 interface Revision {
   id: string;
@@ -84,7 +84,7 @@ function changes() {
   const at = new Offsets(B.body);
   const bs = blocks(B.body);
   const t = tally(R.changes);
-  const label = [`Changes`, t.kept && `${t.kept} kept`, t.sent && `${t.sent} to redo`, t.dropped && `${t.dropped} dropped`, t.undecided && `${t.undecided} untouched`].filter(Boolean).join(" · ");
+  const label = [`Changes`, t.kept && `${t.kept} kept`, t.sent && `${t.sent} to redo`, t.dropped && `${t.dropped} dropped`, t.undecided && `${t.undecided} undecided`].filter(Boolean).join(" · ");
   const toggle = h("div.rv-toggle", { role: "group", "aria-label": "Preview" },
     h("button", { type: "button", "aria-pressed": String(!full), onclick: () => { full = false; render(); } }, "Changes"),
     h("button", { type: "button", "aria-pressed": String(full), onclick: () => { full = true; render(); } }, "Full text"));
@@ -100,13 +100,15 @@ function changes() {
       h(`button.rv-btn${dec === "request" ? ".req" : ""}` as "button", {
         type: "button",
         "aria-pressed": String(d === dec),
-        disabled: locked() || !!busy || (dec === "request" && !c.suggestion),
-        title: dec === "request" && !c.suggestion ? "This change carries out no suggestion: keep or drop it." : null,
+        disabled: locked() || !!busy || (dec === "request" && !c.suggestion) || (dec === "keep" && !!c.gap),
+        title: dec === "keep" && c.gap ? "This change leaves a gap: send it back with the missing fact, or drop it." : dec === "request" && !c.suggestion ? "This change carries out no suggestion: keep or drop it." : null,
         onclick: () => (dec === "request" ? ask(c.seq) : decide(c.seq, dec)),
       }, text);
     const kids: (Node | false)[] = [
       h("div.top", h("span", `${c.seq}${sec ? ` · ${sec}` : ""} · ${from}`), h(`span.d.${d || "none"}` as "span", dLabel)),
       h("p.diff", pre, c.old && h("del", c.old), c.old && c.new ? " " : "", c.new && h("ins", c.new), post),
+      !!a?.suggestion?.noteFromAuthor && h("p.rv-hint", `↺ You sent the last one back: “${a.suggestion.noteFromAuthor}”${a.suggestion.replacement === a.suggestion.previous ? " The Agent returned the same text." : ""}`),
+      d !== "drop" && d !== "request" && !!doubt(c) && h("p.doubt", doubt(c)),
       h("div.btns", btn("keep", "Keep"), btn("request", "Request a change"), btn("drop", "Drop")),
     ];
     if (asking === c.seq) {
@@ -195,16 +197,18 @@ function bar() {
   const n = R.changes.filter(made).length;
   const sent = R.changes.filter((c) => c.decision === "request").map((c) => c.seq);
   const next = R.baseVersion + 1;
+  const blocked = R.changes.filter(needsDecision).map((c) => c.seq);
   const says: (Node | string)[] = n
     ? ["Approving adds ", h("b", `V${next} as a new draft`), `. V${R.baseVersion} stays as it is. Undecided changes are kept`]
     : [h("b", "Nothing would change"), `: approving adds no version`];
   if (sent.length) says.push(`; change${sent.length > 1 ? "s" : ""} ${sent.join(", ")} ${sent.length > 1 ? "go" : "goes"} back to the Agent`);
   says.push(".");
+  if (blocked.length) says.splice(0, says.length, h("b", `Decide on change${blocked.length > 1 ? "s" : ""} ${blocked.join(", ")} first. `), "The Agent left a gap there, or wrote something neither the paper nor a note says.");
   return h("div.rv-bar", h("p", ...says),
     h("div.rv-row",
       error && h("span.rv-err", { role: "alert" }, error),
       h("button.rv-link", { type: "button", disabled: !!busy, onclick: dropAll }, "Drop all"),
-      h("button.rv-cta", { type: "button", disabled: !!busy, onclick: approve },
+      h("button.rv-cta", { type: "button", disabled: !!busy || !!blocked.length, onclick: approve },
         busy === "approve" ? "Approving…" : n ? `Approve ${n} change${n > 1 ? "s" : ""} → V${next}` : "Approve")));
 }
 
