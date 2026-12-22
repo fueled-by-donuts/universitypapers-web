@@ -52,6 +52,12 @@ test("an anonymous answer is kept for a minute; a signed-in request neither read
   assert.equal(after.who, "anon", "an anonymous request got a signed-in answer");
 });
 
+test("/api/healthz asks papersd for /healthz", async () => {
+  seen.length = 0;
+  await fetch(`${base}/api/healthz`);
+  assert.equal(seen[0].url, "/healthz");
+});
+
 test("a paper read while signed in is never cached", async () => {
   seen.length = 0;
   const path = "/api/papers/0123456789abcdef01234567";

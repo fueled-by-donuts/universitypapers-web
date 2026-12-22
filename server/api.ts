@@ -114,7 +114,9 @@ export async function api(req: IncomingMessage, res: ServerResponse, url: URL, c
     payload = b;
   }
 
-  const upstream = cfg.papersd.replace(/\/$/, "") + path + url.search;
+  // papersd serves its health check at /healthz; the public name carries the /api prefix like the rest.
+  const upstreamPath = path === "/api/healthz" ? "/healthz" : path;
+  const upstream = cfg.papersd.replace(/\/$/, "") + upstreamPath + url.search;
   const timeout = !read && AGENT.test(path) ? AGENT_TIMEOUT_MS : TIMEOUT_MS;
   const ask = async () => {
     const r = await fetch(upstream, { method: read ? "GET" : method, headers, body: payload, signal: AbortSignal.timeout(timeout) });
