@@ -1,7 +1,7 @@
 // Your papers: the ones you own, co-author or were let into, with what waits
 // on each, and the merges the Agent is writing for you.
 
-import { api, h, base } from "./review-api";
+import { api, h, base, ApiError } from "./review-api";
 import { when } from "./review-core";
 
 export interface Summary {
@@ -54,8 +54,8 @@ function row(p: Summary) {
     todo);
 }
 
-/** Fills root with the lists. */
-export async function home(root: HTMLElement) {
+/** Fills root with the lists. Returns how many papers are the viewer's own. */
+export async function home(root: HTMLElement): Promise<number> {
   const [papers, merges] = await Promise.all([
     api("papers").then((r) => r.papers as Summary[]),
     api("merges").then((r) => r.merges as Merge[]).catch(() => [] as Merge[]),
@@ -80,7 +80,18 @@ export async function home(root: HTMLElement) {
       kids.push(more);
     }
   };
-  section("Yours", papers.filter((p) => p.role === "owner"), "Nothing yet.");
+  section("Yours", papers.filter((p) => p.role === "owner"), "Nothing yet. Start with New paper.");
   section("Shared with you", papers.filter((p) => p.role !== "owner"));
   root.replaceChildren(...kids);
+  return papers.filter((p) => p.role === "owner").length;
+}
+
+/** Downloads every version of the viewer's own papers, as Markdown files in a zip. */
+export async function exportPapers() {
+  const res = await fetch("/api/export", { credentials: "same-origin", cache: "no-store" });
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error || `The server answered ${res.status}.`);
+  const url = URL.createObjectURL(await res.blob());
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "university-papers.zip";
+  h("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

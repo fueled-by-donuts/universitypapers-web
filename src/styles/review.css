@@ -247,6 +247,18 @@ a.rv-card:hover, button.rv-card:hover { border-color: var(--ink); }
 .rv-dialog .link input { flex: 1 1 240px; min-width: 0; font: 400 13px/18px var(--mono); padding: 10px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--panel); color: var(--ink); }
 .rv-edge ul { padding-left: 18px; font: 400 14px/20px var(--ui); }
 
+/* Writing a paper */
+.rv-write { padding: 24px var(--pad) 200px; display: flex; justify-content: center; }
+.rv-write .rv-sheet { flex: 0 1 860px; display: flex; flex-direction: column; border-bottom: 2px solid var(--frame); }
+.rv-write .rv-sheet > label { margin: 0 0 6px; }
+.rv-write :is(input, select, textarea) { width: 100%; border: 1.5px solid var(--rule); border-radius: 0; background: var(--sheet); color: var(--ink); padding: 10px 12px; margin-bottom: 20px; }
+.rv-write :is(input, select, textarea):focus-visible { outline: 2px solid var(--orange); outline-offset: 0; border-color: var(--ink); }
+.rv-write #title { font: 700 24px/30px var(--ui); letter-spacing: -0.02em; }
+.rv-write #level { width: auto; align-self: flex-start; font: 400 16px/22px var(--ui); }
+.rv-write #body { font: 400 16px/27px var(--ui); min-height: 60vh; resize: vertical; field-sizing: content; margin-bottom: 0; }
+.rv-write .rv-bar .what { flex: 1 1 320px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+.rv-write .rv-bar .what:has(> :empty) { gap: 0; }
+
 @media (max-width: 1000px) {
   .rv-body, .rv-rev, .rv-split { flex-direction: column; align-items: stretch; }
   .rv-margin { position: static; max-height: none; flex-basis: auto; }

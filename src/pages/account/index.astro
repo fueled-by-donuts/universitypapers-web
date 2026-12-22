@@ -27,8 +27,10 @@ import Papers from "../../layouts/Papers.astro";
 
     <div id="signed-in" hidden>
       <div class="actions">
+        <a class="primary" href={`${import.meta.env.BASE_URL}account/write/`}>New paper</a>
         <a href={`${import.meta.env.BASE_URL}account/inbox/`} id="inbox">Inbox</a>
         <a href={`${import.meta.env.BASE_URL}account/merge/`}>Merge drafts</a>
+        <button type="button" id="export" hidden>Export my papers</button>
         <button type="button" id="sign-out">Sign out</button>
       </div>
       <form id="mine" role="search">
@@ -69,7 +71,7 @@ import Papers from "../../layouts/Papers.astro";
   </style>
 
   <script>
-    import { home } from "../../papers/review-home";
+    import { home, exportPapers } from "../../papers/review-home";
 
     // Sign-in with passkeys against papersd (universitypapers.ai/api). The
     // browser and the device do the cryptography; papersd keeps the public key.
@@ -128,7 +130,7 @@ import Papers from "../../layouts/Papers.astro";
         if (next?.startsWith(`${import.meta.env.BASE_URL}account/draft/#link=`)) return void location.assign(next);
         say(`Signed in as ${me.handle}.`);
         $("inbox").textContent = me.unseen ? `Inbox (${me.unseen} new)` : "Inbox";
-        home($("papers")).catch(failed);
+        home($("papers")).then((own) => ($("export").hidden = !own)).catch(failed);
       } else if (!supported()) {
         say("This browser can't use passkeys. Try a current Safari, Chrome, Edge or Firefox.");
         $("signed-out").hidden = true;
@@ -235,6 +237,18 @@ import Papers from "../../layouts/Papers.astro";
     $("mine").addEventListener("submit", (e) => {
       e.preventDefault();
       search($<HTMLInputElement>("q").value);
+    });
+    $("export").addEventListener("click", async () => {
+      const button = $<HTMLButtonElement>("export");
+      button.disabled = true;
+      say("Putting your papers together…");
+      try {
+        await exportPapers();
+        say("Exported. The zip has every version of the papers you own, drafts included, as Markdown files.");
+      } catch (err) {
+        failed(err);
+      }
+      button.disabled = false;
     });
     $("sign-out").addEventListener("click", async () => {
       await api("auth/logout", {}).catch(() => {});

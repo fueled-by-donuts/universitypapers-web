@@ -2,7 +2,7 @@
 // papersd counts spans in UTF-8 bytes; the page counts UTF-16 units. These pin the crossing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, needsDecision, doubt, groups, ending, type InboxItem, type Annotation, type Change } from "../src/papers/review-core.ts";
+import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, needsDecision, doubt, groups, ending, closedBy, sameText, today, type InboxItem, type Annotation, type Change } from "../src/papers/review-core.ts";
 
 const enc = new TextEncoder();
 const bytes = (s: string) => enc.encode(s).length;
@@ -114,4 +114,26 @@ test("a resolved note says how it ended", () => {
   const a = { outcome: "made", outcomeVersion: 2 } as Annotation;
   assert.equal(ending(a), "✓ Changed in V2");
   assert.match(ending({ resolvedReason: "the passage is not in version 3" } as Annotation), /version 3/);
+});
+
+test("an edit closes the notes whose passage is gone, and only those", () => {
+  const before = "It’s cheap — a third of print.\r\nPresses ran.";
+  const at = new Offsets(before);
+  const note = (id: string, quote: string) => {
+    const i = before.indexOf(quote);
+    return { id, start: at.toByte(i), stop: at.toByte(i + quote.length), quote } as Annotation;
+  };
+  const notes = [note("a", "a third"), note("b", "Presses ran."), note("c", "cheap —")];
+  assert.deepEqual(closedBy(before, notes, before).map((a) => a.id), []);
+  assert.deepEqual(closedBy(before, notes, "New opening. It’s cheap, a third of print.\nPresses ran.").map((a) => a.id), ["c"]);
+  assert.deepEqual(closedBy(before, notes, "Nothing left.").map((a) => a.id), ["a", "b", "c"]);
+});
+
+test("line ends and blank lines at the top are not an edit", () => {
+  assert.ok(sameText("\r\n# A\r\n\r\ntext", "# A\n\ntext"));
+  assert.ok(!sameText("# A\ntext", "# A\ntext "));
+});
+
+test("today is the reader's own date", () => {
+  assert.equal(today(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 });
