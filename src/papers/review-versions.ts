@@ -1,4 +1,4 @@
-// Versions of a paper (R4). A version never changes; each approval adds one on
+// Versions of a paper (R4). A version never changes; each edit or approval adds one on
 // top. Versions are read as ?v=1..N; the owner's revisions list says which
 // version each approval added.
 
@@ -104,8 +104,8 @@ async function load() {
     h("div.rv-split",
       h("div.side", h("span.mono", P.title), h("h2.big", "Versions"),
         h("p", P.mine
-          ? "A version never changes. Each approval adds one on top. It stays a draft until you publish it; publishing is for good."
-          : "A version never changes. Each approval by the author adds one on top.")),
+          ? "A version never changes. Each edit or approval adds one on top. It stays a draft until you publish it; publishing is for good."
+          : "A version never changes. Each edit or approval by the author adds one on top.")),
       h("ol.rv-line", ...rows)));
 }
 
