@@ -1,0 +1,13 @@
+---
+import Papers from "../../../layouts/Papers.astro";
+import "../../../styles/review.css";
+---
+
+<Papers mode="find" title="Write · University Papers" description="Write a new paper, or edit one of yours." query>
+  <div class="rv" id="review">
+    <div class="rv-solo"><p class="rv-hint">Loading…</p></div>
+  </div>
+  <script>
+    import "../../../papers/review-write";
+  </script>
+</Papers>

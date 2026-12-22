@@ -308,3 +308,25 @@ export function when(ms: number, now = Date.now()): string {
   if (d < 3_600_000) return `${Math.floor(d / 60_000)} min ago`;
   return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
+
+/** Line ends as a textarea gives them back, without blank lines at the top: how papersd stores what is saved. */
+const plainText = (s: string) => s.replace(/\r\n?/g, "\n").replace(/^\n+/, "");
+
+export const sameText = (a: string, b: string) => plainText(a) === plainText(b);
+
+/** The open notes whose passage is no longer anywhere in the edited text: papersd closes these on save. */
+export function closedBy(before: string, notes: Annotation[], after: string): Annotation[] {
+  if (!notes.length) return [];
+  const at = new Offsets(before);
+  const text = plainText(after);
+  return notes.filter((a) => {
+    const passage = before.slice(at.toChar(a.start), at.toChar(a.stop));
+    return !passage || !text.includes(passage);
+  });
+}
+
+/** The date where the reader is, as YYYY-MM-DD. */
+export function today(now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}

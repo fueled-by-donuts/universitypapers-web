@@ -115,6 +115,7 @@ function head() {
       !onLatest() && h("a", { href: `?id=${id}` }, `Latest is V${latest} →`),
       sources > 0 && h("a", { href: `${base}account/merge/?built=${id}` }, `Built from ${sources}`),
       signedIn && (P.mine || P.published) && h("a", { href: `${base}account/merge/?ids=${id}` }, "Merge…"),
+      P.mine && onLatest() && h("a", { href: `${base}account/write/?id=${id}` }, "Edit"),
       P.mine && h("button", { type: "button", onclick: share }, "Share"),
       P.mine && onLatest() && !P.published && h("button", { type: "button", onclick: publish }, `Publish V${P.version}`),
       P.mine && h("a", { href: `${base}account/versions/?id=${id}` }, `Versions (${latest})`),
