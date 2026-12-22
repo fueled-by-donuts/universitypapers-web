@@ -2,7 +2,7 @@
 // papersd counts spans in UTF-8 bytes; the page counts UTF-16 units. These pin the crossing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, needsDecision, doubt, groups, ending, closedBy, sameText, today, type InboxItem, type Annotation, type Change } from "../src/papers/review-core.ts";
+import { Offsets, blocks, section, preview, joined, segments, state, tally, readerNames, needsDecision, doubt, sectionDoubt, groups, ending, closedBy, sameText, today, type InboxItem, type Annotation, type Change } from "../src/papers/review-core.ts";
 
 const enc = new TextEncoder();
 const bytes = (s: string) => enc.encode(s).length;
@@ -102,6 +102,9 @@ test("a change the Agent couldn't support waits for a decision", () => {
   assert.equal(needsDecision({ ...c, unsupported: ["1520"], decision: "keep" }), false);
   assert.match(doubt({ unsupported: ["1520", "1530"] }), /1520, 1530/);
   assert.equal(doubt({}), "");
+  assert.match(doubt({ unsupported: ["1520", "Experts told him so."] }), /: 1520, “Experts told him so”\. The/);
+  assert.equal(sectionDoubt({ claimsChecked: true }), "");
+  assert.match(sectionDoubt({ unsupported: ["It had faded away."], claimsChecked: false }), /“It had faded away”\. Check.*Not every sentence/);
 });
 
 test("the inbox groups one person's notes on one paper, and nothing else", () => {

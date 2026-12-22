@@ -15,6 +15,8 @@ interface Revision {
   created: number;
   text: string;
   changes: Change[];
+  /** False while the Agent still has changes to check for made-up claims. */
+  claimsChecked?: boolean;
 }
 
 const id = param("id") ?? "";
@@ -44,6 +46,22 @@ async function load() {
   focus = R.changes.find((c) => !c.decision)?.seq ?? R.changes[0]?.seq ?? 0;
   document.title = `Revision of ${B.title} · University Papers`;
   render();
+  setTimeout(recheck, 3_000);
+}
+
+/** Until every change is checked, look again: what the check finds needs a decision. */
+async function recheck(tries = 0) {
+  if (R.status !== "open" || R.claimsChecked !== false) return;
+  if (!document.hidden && !busy && !asking) {
+    const seen = R;
+    const next = (await api(`revisions/${id}`).catch(() => null)) as Revision | null;
+    // A decision or a note begun meanwhile wins: the next look has its result.
+    if (next && R === seen && !busy && !asking && JSON.stringify(next) !== JSON.stringify(R)) {
+      R = next;
+      render();
+    }
+  }
+  setTimeout(recheck, tries < 20 ? 3_000 : 20_000, tries + 1);
 }
 
 const stale = () => latest !== R.baseVersion;
@@ -204,6 +222,7 @@ function bar() {
   if (sent.length) says.push(`; change${sent.length > 1 ? "s" : ""} ${sent.join(", ")} ${sent.length > 1 ? "go" : "goes"} back to the Agent`);
   says.push(".");
   if (blocked.length) says.splice(0, says.length, h("b", `Decide on change${blocked.length > 1 ? "s" : ""} ${blocked.join(", ")} first. `), "The Agent left a gap there, or wrote something neither the paper nor a note says.");
+  if (R.claimsChecked === false) says.push(" The Agent hasn't checked every change for made-up claims yet.");
   return h("div.rv-bar", h("p", ...says),
     h("div.rv-row",
       error && h("span.rv-err", { role: "alert" }, error),
@@ -260,7 +279,11 @@ async function approve() {
     location.href = `${base}account/versions/?id=${done.paper}&approved=${done.id}`;
     return;
   } catch (err) {
-    if (err instanceof ApiError && err.status === 409) latest = await paper(R.paper).then((p) => p.version).catch(() => latest);
+    if (err instanceof ApiError && err.status === 409) {
+      latest = await paper(R.paper).then((p) => p.version).catch(() => latest);
+      // Approving finishes the check, which may have found something to decide on.
+      R = (await api(`revisions/${id}`).catch(() => R)) as Revision;
+    }
     error = explain(err, "this revision");
   }
   busy = "";
