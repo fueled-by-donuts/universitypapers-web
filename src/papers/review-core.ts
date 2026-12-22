@@ -108,7 +108,7 @@ export interface Change {
   new: string;
   decision?: "" | "keep" | "drop" | "request";
   requestNote?: string;
-  /** Figures and names neither the paper nor a note has. */
+  /** Figures, names and whole claims neither the paper nor a note has. */
   unsupported?: string[];
   /** The Agent left a fact for the author to fill in. */
   gap?: boolean;
@@ -119,9 +119,19 @@ export const needsDecision = (c: Change) => !c.decision && (!!c.gap || !!c.unsup
 
 /** What to tell the author about text the Agent couldn't support, or "". */
 export function doubt(x: { unsupported?: string[]; gap?: boolean }): string {
-  if (x.unsupported?.length) return `Not in the paper or in any note: ${x.unsupported.join(", ")}. The Agent may have made ${x.unsupported.length === 1 ? "it" : "them"} up.`;
+  if (x.unsupported?.length) return `Not in the paper or in any note: ${quoted(x.unsupported)}. The Agent may have made ${x.unsupported.length === 1 ? "it" : "them"} up.`;
   if (x.gap) return "The Agent needs a fact from you. Send it back with the fact in your note.";
   return "";
+}
+
+/** What the check found, as one list. A claim is a whole sentence, so it is quoted; a figure or a name isn't. */
+const quoted = (found: string[]) => found.map((f) => (/\s\S+\s/.test(f) ? `“${f.replace(/\.$/, "")}”` : f)).join(", ");
+
+/** What to tell the person merging about a section the Agent wrote, or "". */
+export function sectionDoubt(s: { unsupported?: string[]; claimsChecked?: boolean }): string {
+  const found = s.unsupported?.length ? `Not found in the sources: ${quoted(s.unsupported)}. Check before you approve.` : "";
+  const missed = s.claimsChecked === false ? "Not every sentence here was checked against the sources." : "";
+  return [found, missed].filter(Boolean).join(" ");
 }
 
 /** A run of the text a revision would produce: unchanged, new from change seq, or a marker where change seq was sent back. */

@@ -5,7 +5,7 @@
 // open the paper. Who gets a co-author offer, and when, is papersd's rule.
 
 import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
-import { words } from "./review-core";
+import { words, sectionDoubt } from "./review-core";
 
 interface Source {
   latest: Paper;
@@ -134,7 +134,7 @@ interface Proposal {
   note?: string;
   problem?: string;
   sources: { versionId: string; paper: string; title: string; version: number; ownerHandle: string; mine: boolean }[];
-  sections: { heading: string; text: string; written: boolean; from: { source: number; heading: string }[] }[];
+  sections: { heading: string; text: string; written: boolean; from: { source: number; heading: string }[]; unsupported?: string[]; claimsChecked?: boolean }[];
   paper?: string;
   updated: number;
 }
@@ -182,6 +182,7 @@ function proposal(m: Proposal, asking = false, err = "") {
     return;
   }
 
+  const doubted = m.sections.filter((s) => s.unsupported?.length).length;
   const wrote = m.sections.filter((s) => s.written).length;
   const others = new Set(m.sources.filter((s) => !s.mine).map((s) => s.ownerHandle));
   const area = h("textarea", { id: "redo", rows: 3, "aria-label": "What to do differently", placeholder: "What should the Agent do differently?" });
@@ -189,12 +190,14 @@ function proposal(m: Proposal, asking = false, err = "") {
   root.replaceChildren(
     head(`${m.title} · not saved yet`, h("a", { href: `${base}account/` }, "Your papers")),
     h("div.rv-strip", { role: "status" }, h("p", h("b", "The Agent wrote the merged text. "),
-      `It combined ${wrote} of ${m.sections.length} sections. The others are the sources' own words. Nothing is saved until you approve.`)),
+      `It combined ${wrote} of ${m.sections.length} sections. The others are the sources' own words. Nothing is saved until you approve.`,
+      !!doubted && h("b", ` ${doubted} section${doubted === 1 ? " has a claim" : "s have claims"} the sources don't seem to support.`))),
     h("div.rv-body",
       h("article.rv-sheet", h("h1", { class: "rv-title" }, m.title),
         ...m.sections.map((s) => h("section.rv-part", { class: s.written ? "rv-part written" : "rv-part" },
           h("p.mono", `${s.written ? "Combined by the Agent from" : s.from.length > 1 ? "Side by side from" : "Word for word from"} ${s.from.map((f) => `${letter(f.source)}, ${f.heading}`).join(" + ")}`),
           s.heading !== "Opening" && h("h2", s.heading),
+          !!sectionDoubt(s) && h("p", { class: s.unsupported?.length ? "doubt" : "rv-hint" }, sectionDoubt(s)),
           h("div.rv-text", ...s.text.split(/\n[ \t]*\n/).map((p) => (/^#{1,6}\s/.test(p) ? h("h3", p.replace(/^#+\s+/, "")) : h("p", p))))))),
       h("aside.rv-margin", { "aria-label": "Sources" },
         h("p.mono", "Sources"),
