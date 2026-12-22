@@ -82,6 +82,9 @@ spec:
   selector: { app: site }
   ports: [{ name: http, port: 80, targetPort: http }]
 ---
+# Certificates by DNS challenge: the zone is behind Cloudflare's proxy, which may redirect or block the
+# HTTP challenge. The token lives in the Secret `cloudflare-dns` (key api-token): Zone > DNS > Edit on
+# universitypapers.ai only. It is also what the cutover uses to change the zone's records.
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata: { name: letsencrypt, namespace: universitypapers }
@@ -90,7 +93,9 @@ spec:
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef: { name: letsencrypt-account }
     solvers:
-      - http01: { ingress: { ingressClassName: traefik } }
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef: { name: cloudflare-dns, key: api-token }
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
