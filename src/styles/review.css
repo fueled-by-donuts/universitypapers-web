@@ -22,9 +22,10 @@ main:has(> .rv) { max-width: none; padding: 0 0 48px; }
 }
 .rv-head .t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; min-width: 0; }
 .rv-head h1 { font: 600 15px/18px var(--ui); }
-.rv-head nav { display: flex; gap: 20px; }
-.rv-head nav a { font: 400 12px/16px var(--mono); text-transform: uppercase; text-decoration: none; color: var(--ink); }
-.rv-head nav a:hover { color: var(--accent); }
+.rv-head nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.rv-head nav button { background: none; border: 0; padding: 0; cursor: pointer; }
+.rv-head nav a, .rv-head nav button { font: 400 12px/16px var(--mono); text-transform: uppercase; text-decoration: none; color: var(--ink); }
+.rv-head nav a:hover, .rv-head nav button:hover { color: var(--accent); }
 
 /* Dark band: what is ready and the one thing to do next */
 .rv-strip {
@@ -83,7 +84,8 @@ main:has(> .rv) { max-width: none; padding: 0 0 48px; }
   display: flex; flex-direction: column; gap: 6px; padding: 14px; text-align: left; width: 100%;
   background: var(--panel); border: 1px solid var(--rule); color: var(--ink);
 }
-button.rv-card:hover { border-color: var(--ink); }
+a.rv-card { text-decoration: none; }
+a.rv-card:hover, button.rv-card:hover { border-color: var(--ink); }
 .rv-card.on { background: var(--sheet); border: 2px solid var(--frame); padding: 13px; }
 .rv-card .who { font: 400 12px/16px var(--mono); text-transform: uppercase; color: var(--label); }
 .rv-card .note { font: 400 14px/20px var(--ui); }
@@ -165,7 +167,7 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-line li.new .n { color: var(--ink); }
 .rv-line .what { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .rv-line .what b { font: 600 15px/20px var(--ui); color: var(--ink); }
-.rv-line .act { flex: 0 0 90px; }
+.rv-line .act { flex: 0 0 auto; display: flex; gap: 16px; }
 .rv-line .credit { flex: 0 0 180px; font: 400 14px/18px var(--ui); color: var(--ink); }
 .rv-line .credit.offer { color: var(--accent); font-weight: 500; }
 .rv-tree { display: flex; align-items: center; gap: 0; padding-top: 28px; }
@@ -215,6 +217,35 @@ button.rv-card:hover { border-color: var(--ink); }
 .rv-offer .low .mono:not(:first-child) { padding-top: 6px; }
 .rv-offer .rv-row { padding-top: 10px; gap: 12px; }
 .rv-offer .rv-btn { padding: 11px 18px; font-weight: 700; }
+
+/* What the Agent wrote without support, or left for the author */
+.rv .doubt { font: 500 13px/18px var(--ui); color: var(--alert); border-left: 3px solid var(--alert); padding-left: 10px; }
+
+.rv-inbox { padding: 40px clamp(16px, 5vw, 72px) 72px; display: flex; flex-direction: column; gap: 24px; max-width: 860px; }
+.rv-news { list-style: none; border-top: 2px solid var(--frame); }
+.rv-news li { border-bottom: 1px solid var(--rule); }
+.rv-news li > * { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; color: var(--ink); text-decoration: none; }
+.rv-news li.new { background: var(--panel); box-shadow: inset 4px 0 0 var(--orange); }
+.rv-news a:hover .says { text-decoration: underline; }
+.rv-news .says { font: 400 15px/21px var(--ui); }
+.rv-news .note { font: 400 14px/20px var(--ui); color: var(--body); }
+
+/* A merged text to approve: where each section came from */
+.rv-part { padding-left: 16px; border-left: 3px solid var(--rule); margin-top: 32px; }
+.rv-part.written { border-left-color: var(--orange); }
+.rv-part > h2 { font: 700 19px/24px var(--ui); color: var(--ink); margin: 6px 0 12px; }
+.rv-part .rv-text { margin-top: 10px; }
+.rv-title { font: 800 30px/34px var(--ui); letter-spacing: -0.03em; }
+.rv-body:has(.rv-part) { padding-bottom: 120px; }
+
+.rv-dialog { border: 2px solid var(--frame); background: var(--sheet); color: var(--ink); padding: 0; margin: auto; width: min(560px, calc(100vw - 32px)); }
+.rv-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.rv-dialog .in { padding: 24px; display: flex; flex-direction: column; gap: 14px; font: 400 15px/22px var(--ui); }
+.rv-dialog .head { justify-content: space-between; }
+.rv-dialog h2 { font: 700 20px/26px var(--ui); }
+.rv-dialog ul { padding-left: 18px; }
+.rv-dialog .link input { flex: 1 1 240px; min-width: 0; font: 400 13px/18px var(--mono); padding: 10px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--panel); color: var(--ink); }
+.rv-edge ul { padding-left: 18px; font: 400 14px/20px var(--ui); }
 
 @media (max-width: 1000px) {
   .rv-body, .rv-rev, .rv-split { flex-direction: column; align-items: stretch; }

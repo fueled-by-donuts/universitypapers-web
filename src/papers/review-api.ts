@@ -34,6 +34,8 @@ export interface Paper {
   published: boolean;
   visibility: string;
   mine: boolean;
+  role: "owner" | "coauthor" | "reader";
+  ownerHandle: string;
   body: string;
 }
 
@@ -42,7 +44,7 @@ export const paper = (id: string, v?: number) => api(`papers/${id}${v ? `?v=${v}
 /** Builds an element: h("p.meta", "text") or h("a", { href }, child, …). */
 export function h<K extends keyof HTMLElementTagNameMap>(
   spec: K | `${K}.${string}`,
-  attrs?: Record<string, any> | Node | string | null,
+  attrs?: Record<string, any> | Node | string | null | false,
   ...kids: (Node | string | null | undefined | false)[]
 ): HTMLElementTagNameMap[K] {
   const [tag, ...cls] = spec.split(".");
@@ -58,6 +60,19 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     }
   for (const k of kids) if (k != null && k !== false) el.append(k);
   return el;
+}
+
+/** Opens a modal dialog with a title and what fill puts in it. fill gets close, and is called again by redraw. */
+export function dialog(title: string, fill: (redraw: () => void, close: () => void) => (Node | string)[]) {
+  const body = h("div.in");
+  const box = h("dialog.rv-dialog", { "aria-label": title }, body);
+  const close = () => box.close();
+  const redraw = () => body.replaceChildren(h("div.rv-row.head", h("h2", title), h("button.rv-link", { type: "button", onclick: close }, "Close")), ...fill(redraw, close));
+  box.addEventListener("close", () => box.remove());
+  box.addEventListener("click", (e) => { if (e.target === box) close(); });
+  redraw();
+  document.body.append(box);
+  box.showModal();
 }
 
 export const param = (name: string) => new URLSearchParams(location.search).get(name);
