@@ -91,6 +91,12 @@ export function section(bs: Block[], i: number): string {
   return n ? `§${n}` : "";
 }
 
+/** 2026-12-17 as "17 December 2026"; anything else as it is. */
+export function day(iso?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : iso ?? "";
+}
+
 export function words(text: string): number {
   return (text.match(/\S+/g) ?? []).length;
 }

@@ -140,3 +140,55 @@ test("line ends and blank lines at the top are not an edit", () => {
 test("today is the reader's own date", () => {
   assert.equal(today(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 });
+
+// ---- Formatted text ----
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { parse, shown, leaves, whole, rightColumns, type MdNode } from "../src/papers/review-markdown.ts";
+
+/** Every shown run is the raw text at its place, unless it stands for an entity; runs never overlap. */
+function checkPlaces(raw: string) {
+  let end = 0;
+  for (const r of parse(raw).flatMap(leaves)) {
+    assert.ok(r.start >= end && r.stop > r.start, `runs in order at ${r.start}`);
+    end = r.stop;
+    const at = raw.slice(r.start, r.stop);
+    if (at !== r.text) assert.match(at, /^&#?\w+;$/, JSON.stringify([at, r.text]));
+  }
+}
+const all = (ns: MdNode[]): MdNode[] => ns.flatMap((n) => [n, ...all(n.children)]);
+
+test("formatted text keeps its place in the raw text", () => {
+  const raw = "# T\n\nA **bold *both* x** and `co\nde` \\*not\\* &amp; é𝒳 [l](https://a.b/c_d).\nNext line\n\n1. one\n   more\n2. two\n\n> q\n> r **s\n> t**\n\n| A | B |\n|---|---|\n| x \\| y | 1.5 |\n| z | –3% |\n\n```js\nconst a = `b`;\n  c\n```\n\nSee https://doi.org/10.1016/S0(97)1-0. [not a link]";
+  checkPlaces(raw);
+  const nodes = parse(raw);
+  assert.deepEqual(nodes.map((n) => n.type), ["heading", "paragraph", "list", "quote", "table", "code", "paragraph"]);
+  assert.equal(shown(nodes[1]), "A bold both x and co\nde *not* & é𝒳 l.\nNext line");
+  assert.deepEqual(rightColumns(nodes[4]), [false, true]);
+  assert.equal(shown(nodes[5]), "const a = `b`;\n  c");
+  assert.deepEqual(all(nodes).filter((n) => n.type === "link").map((n) => n.href), ["https://a.b/c_d", "https://doi.org/10.1016/S0(97)1-0"]);
+});
+
+test("a paper can't bring its own HTML, pictures or script links", () => {
+  const nodes = all(parse("<img src=x onerror=alert(1)>\n\nhi <b>x</b> [go](javascript:alert(1)) ![p](https://t.example/p.png)"));
+  assert.ok(!nodes.some((n) => n.type === "link"));
+  assert.match(nodes.map((n) => (n.runs ? shown(n) : "")).join(""), /<img src=x onerror=alert\(1\)>.*<b>.*!\[p\]/s);
+});
+
+test("a selection never leaves half a pair of marks behind", () => {
+  const raw = "One **two three** four [five](https://x.y) six";
+  const cut = (a: string, b: string) => { const r = whole(parse(raw), raw.indexOf(a), raw.indexOf(b) + b.length); return raw.slice(r.start, r.stop); };
+  assert.equal(cut("two", "two"), "two");
+  assert.equal(cut("two", "three"), "two three");
+  assert.equal(cut("three", "four"), "**two three** four");
+  assert.equal(cut("four", "five"), "four [five](https://x.y)");
+  assert.equal(cut("One", "six"), raw);
+});
+
+const papers = process.env.PAPERS_DIR;
+test("every paper in PAPERS_DIR keeps its places", { skip: !papers || !existsSync(papers) }, () => {
+  for (const f of readdirSync(papers!).filter((x) => x.endsWith(".md"))) {
+    const raw = readFileSync(`${papers}/${f}`, "utf8").replace(/^---\n[\s\S]*?\n---\n+/, "");
+    try { checkPlaces(raw); } catch (e) { throw new Error(`${f}: ${(e as Error).message}`); }
+  }
+});

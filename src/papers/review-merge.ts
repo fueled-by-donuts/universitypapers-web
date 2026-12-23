@@ -6,6 +6,8 @@
 
 import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
 import { words, sectionDoubt } from "./review-core";
+import { parse, isReferences } from "./review-markdown";
+import { build } from "./review-text";
 
 interface Source {
   latest: Paper;
@@ -198,7 +200,7 @@ function proposal(m: Proposal, asking = false, err = "") {
           h("p.mono", `${s.written ? "Combined by the Agent from" : s.from.length > 1 ? "Side by side from" : "Word for word from"} ${s.from.map((f) => `${letter(f.source)}, ${f.heading}`).join(" + ")}`),
           s.heading !== "Opening" && h("h2", s.heading),
           !!sectionDoubt(s) && h("p", { class: s.unsupported?.length ? "doubt" : "rv-hint" }, sectionDoubt(s)),
-          h("div.rv-text", ...s.text.split(/\n[ \t]*\n/).map((p) => (/^#{1,6}\s/.test(p) ? h("h3", p.replace(/^#+\s+/, "")) : h("p", p))))))),
+          h("div.rv-text", null, ...build(parse(s.text), {}, isReferences(s.heading)))))),
       h("aside.rv-margin", { "aria-label": "Sources" },
         h("p.mono", "Sources"),
         ...m.sources.map((s, i) => h("a.rv-card", { href: `${base}account/draft/?id=${s.paper}&v=${s.version}` }, h("span.who", `${letter(i)} · V${s.version} · ${s.mine ? "yours" : s.ownerHandle}`), h("span.note", s.title))),

@@ -60,12 +60,40 @@ main:has(> .rv) { max-width: none; padding: 0 0 48px; }
   flex: 0 1 860px; min-width: 0; background: var(--sheet); border: 2px solid var(--frame); border-bottom: 0;
   padding: 48px clamp(20px, 5vw, 72px) 72px; min-height: 70vh;
 }
-.rv-sheet > .mono { display: block; margin-bottom: 16px; }
-.rv-text { font: 400 16px/27px var(--ui); color: var(--body); }
-.rv-text > * + * { margin-top: 16px; }
-.rv-text p { white-space: pre-wrap; }
-.rv-text h2, .rv-text h3, .rv-text h4, .rv-text h5, .rv-text h6 { font: 700 19px/24px var(--ui); color: var(--ink); padding-top: 8px; }
-.rv-text h1 { font: 800 30px/34px var(--ui); letter-spacing: -0.03em; color: var(--ink); }
+/* A paper's text: serif to read, sans for what you scan (headings, tables, captions) */
+.rv-text { font: 400 18.5px/1.62 var(--serif); font-optical-sizing: auto; color: var(--ink); max-width: 680px; margin-inline: auto; overflow-wrap: break-word; }
+.rv-text > * + * { margin-top: 0.95em; }
+.rv-text :is(p, li) { text-wrap: pretty; }
+.rv-text h1 { font: 800 34px/1.12 var(--ui); letter-spacing: -0.03em; text-wrap: balance; }
+.rv-text :is(h2, h3, h4, h5, h6) { font: 700 22px/28px var(--ui); letter-spacing: -0.01em; text-wrap: balance; }
+.rv-text > * + h2 { margin-top: 40px; }
+.rv-text > * + :is(h3, h4, h5, h6) { margin-top: 28px; }
+.rv-text > :is(h2, h3, h4, h5, h6) + * { margin-top: 10px; }
+.rv-text > :is(h2, h3) + :is(h3, h4) { margin-top: 18px; }
+.rv-text h3 { font-size: 19px; line-height: 25px; }
+.rv-text :is(h4, h5, h6) { font-size: 16px; line-height: 22px; }
+.rv-text .by { font: 400 14px/20px var(--ui); color: var(--soft); margin-top: 14px; }
+.rv-text :is(ul, ol) { padding-left: 1.5em; }
+.rv-text li + li, .rv-text li > * + *, .rv-text li > :is(ul, ol) { margin-top: 0.45em; }
+.rv-text li::marker { color: var(--soft); font-variant-numeric: tabular-nums; }
+.rv-text blockquote { border-left: 3px solid var(--rule); padding-left: 20px; }
+.rv-text blockquote > * + * { margin-top: 0.7em; }
+.rv-text a { text-underline-position: from-font; text-decoration-color: var(--soft); overflow-wrap: anywhere; }
+.rv-text a:hover { color: var(--accent); text-decoration-color: currentColor; }
+:is(.rv, .rv-text) code { font: 400 0.84em/1.4 var(--mono); background: var(--panel); padding: 1px 4px; overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.rv-text pre { background: var(--panel); padding: 14px 16px; overflow-x: auto; }
+.rv-text pre code { padding: 0; background: none; overflow-wrap: normal; white-space: pre; font-size: 14px; line-height: 21px; display: block; }
+.rv-text hr { border: 0; border-top: 1px solid var(--rule); margin-block: 32px; }
+.rv-text .tw { overflow-x: auto; margin-top: 22px; }
+.rv-text table { width: 100%; border-collapse: collapse; border-block: 1.5px solid var(--ink); font: 400 14px/20px var(--ui); font-variant-numeric: tabular-nums; }
+.rv-text :is(th, td) { padding: 7px 0 7px 14px; text-align: left; vertical-align: top; overflow-wrap: normal; }
+.rv-text :is(th, td):first-child { padding-left: 0; }
+.rv-text .num { text-align: right; }
+.rv-text th { font-weight: 600; vertical-align: bottom; border-bottom: 1px solid var(--ink); }
+.rv-text tbody tr + tr td { border-top: 1px solid var(--rule); }
+.rv-text .cap { font: 400 14px/20px var(--ui); color: var(--body); }
+.rv-text .tw + .cap { margin-top: 10px; }
+.rv-text .ref { font-size: 16.5px; line-height: 1.5; padding-left: 1.6em; text-indent: -1.6em; margin-top: 0.6em; }
 .rv-text mark {
   background: none; color: var(--ink); cursor: pointer;
   text-decoration: underline 3px var(--orange); text-underline-position: from-font;
@@ -234,8 +262,8 @@ a.rv-card:hover, button.rv-card:hover { border-color: var(--ink); }
 .rv-part { padding-left: 16px; border-left: 3px solid var(--rule); margin-top: 32px; }
 .rv-part.written { border-left-color: var(--orange); }
 .rv-part > h2 { font: 700 19px/24px var(--ui); color: var(--ink); margin: 6px 0 12px; }
-.rv-part .rv-text { margin-top: 10px; }
-.rv-title { font: 800 30px/34px var(--ui); letter-spacing: -0.03em; }
+.rv-part .rv-text { margin: 10px 0 0; }
+.rv-title { font: 800 34px/1.12 var(--ui); letter-spacing: -0.03em; text-wrap: balance; }
 .rv-body:has(.rv-part) { padding-bottom: 120px; }
 
 .rv-dialog { border: 2px solid var(--frame); background: var(--sheet); color: var(--ink); padding: 0; margin: auto; width: min(560px, calc(100vw - 32px)); }
@@ -259,6 +287,10 @@ a.rv-card:hover, button.rv-card:hover { border-color: var(--ink); }
 .rv-write .rv-bar .what { flex: 1 1 320px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
 .rv-write .rv-bar .what:has(> :empty) { gap: 0; }
 
+@media (max-width: 760px) {
+  .rv-text { font-size: 17.5px; }
+  .rv-text h1, .rv-title { font-size: 27px; }
+}
 @media (max-width: 1000px) {
   .rv-body, .rv-rev, .rv-split { flex-direction: column; align-items: stretch; }
   .rv-margin { position: static; max-height: none; flex-basis: auto; }

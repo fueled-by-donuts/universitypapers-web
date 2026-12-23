@@ -11,7 +11,10 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/source-serif-4": "^5.3.2",
-    "astro": "^5.18.0"
+    "astro": "^5.18.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm-table": "^2.0.1",
+    "micromark-extension-gfm-table": "^2.1.2"
   },
   "devDependencies": {
     "@fontsource/geist": "^5.3.1",
