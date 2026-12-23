@@ -5,9 +5,11 @@
 
 import { api, paper, h, param, base, explain, dialog, ApiError, type Json, type Paper } from "./review-api";
 import {
-  Offsets, blocks, section, segments, state, stateLabel, intentMeaning, readerNames, words, when, doubt, ending,
+  Offsets, blocks, section, state, stateLabel, intentMeaning, readerNames, day, when, doubt, ending,
   type Annotation, type Intent, type Block,
 } from "./review-core";
+import { parse, whole, type MdNode } from "./review-markdown";
+import { build, selection, passage, plain } from "./review-text";
 
 let id = param("id") ?? "";
 // A shared link: the token sits after #, so it reaches no log and no Referer.
@@ -20,7 +22,8 @@ let latest = 0;
 let signedIn = false;
 let me = ""; // the signed-in account's id
 let at: Offsets;
-let bs: Block[];
+let bs: Block[]; // for section numbers
+let nodes: MdNode[];
 let anns: Annotation[] = [];
 let names = new Map<string, string>();
 let active = "";
@@ -49,6 +52,7 @@ async function load() {
   latest = askedV ? (await paper(id).catch(() => P)).version : P.version;
   at = new Offsets(P.body);
   bs = blocks(P.body);
+  nodes = parse(P.body);
   document.title = `${P.title} · University Papers`;
   const who: Json = await api("me").catch(() => ({ signedIn: false }));
   signedIn = !!who.signedIn;
@@ -163,21 +167,15 @@ function sheet() {
     .filter((a) => here(a) && a.status !== "resolved")
     .map((a) => ({ id: a.id, start: at.toChar(a.start), stop: at.toChar(a.stop) }));
   if (pending) spans.unshift({ id: "", ...pending });
-  const first = bs[0];
-  const titled = first?.kind === "h" && first.level === 1;
-  const text = h("div.rv-text", { "data-text": true });
-  for (const b of bs) {
-    const el = b.kind === "h" ? h(`h${Math.min(b.level + (titled ? 0 : 1), 6)}` as "h2") : h("p");
-    el.dataset.start = String(b.start);
-    for (const s of segments(b.start, b.start + b.text.length, spans)) {
-      const t = P.body.slice(s.start, s.stop);
-      if (s.id === undefined) el.append(t);
-      else el.append(h("mark", { "data-ann": s.id, class: s.id === active || (s.id === "" && pending) ? "on" : null }, t));
-    }
-    text.append(el);
-  }
-  const meta = [P.level, `${words(P.body).toLocaleString("en")} words`, P.written].filter(Boolean).join(" · ");
-  return h("article.rv-sheet", h("span.mono", meta), !titled && h("h1", { class: "rv-title" }, P.title), text);
+  const titled = nodes[0]?.type === "heading" && nodes[0].level === 1;
+  const els = build(nodes, {
+    spans,
+    deeper: titled ? 0 : 1,
+    wrap: (aid, t) => h("mark", { "data-ann": aid, class: aid === active || (aid === "" && pending) ? "on" : null }, t),
+  });
+  const by = h("p.by", [P.ownerHandle, P.level && P.level[0].toUpperCase() + P.level.slice(1), day(P.written), `Version ${P.version}`].filter(Boolean).join(" · "));
+  return h("article.rv-sheet", h("div.rv-text", { "data-text": true },
+    ...(titled ? [els[0], by, ...els.slice(1)] : [h("h1", P.title), by, ...els])));
 }
 
 function margin() {
@@ -215,7 +213,7 @@ function past(a: Annotation) {
   return h("a.rv-card", { href: `?id=${id}&v=${a.version}&note=${a.id}` },
     h("span.who", `${who(a)} · on V${a.version}`),
     h("span.note", a.note),
-    a.outcome === "made" && a.outcomeText && h("span.note", h("ins", a.outcomeText)),
+    a.outcome === "made" && a.outcomeText && h("span.note", h("ins", null, ...passage(a.outcomeText))),
     h(`span.st.${done && a.outcome === "made" ? "resolved" : "remark"}` as "span", done ? ending(a) : stateLabel[state(a)]));
 }
 
@@ -234,8 +232,8 @@ function card(a: Annotation) {
     h("span.note", a.note),
   ];
   if (on && P.mine) {
-    kids.push(h("span.rv-hint", `On “${clip(a.quote, 120)}”`));
-    if (a.suggestion?.replacement != null) kids.push(h("span.note", h("ins", a.suggestion.replacement)));
+    kids.push(h("span.rv-hint", `On “${clip(plain(a.quote), 120)}”`));
+    if (a.suggestion?.replacement != null) kids.push(h("span.note", h("ins", null, ...passage(a.suggestion.replacement))));
   }
   const g = a.suggestion;
   if (P.mine && s !== "resolved" && g?.noteFromAuthor) {
@@ -257,7 +255,7 @@ function composer() {
   queueMicrotask(() => area.focus());
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" },
     h("p.mono", "Your note"),
-    h("div.rv-note", h("div.top", h("p.quote", clip(quote, 280)), area)),
+    h("div.rv-note", h("div.top", h("p.quote", clip(plain(quote), 280)), area)),
     h("div.rv-row", post, h("button.rv-link", { type: "button", onclick: cancel }, "Cancel")),
     h("p.rv-hint", P.published
       ? "Published text never changes. A Rewrite here becomes a suggestion for the author's next draft."
@@ -282,12 +280,12 @@ function detail(a: Annotation) {
   } else {
     low.push(h("p.mono.dotted", a.intentBy === "reader" ? "You marked this as" : "The Agent read this as"), seg);
     if (a.intent) low.push(h("p", intentMeaning[a.intent as Exclude<Intent, "">]));
-    if (s === "ready") low.push(h("p.mono", "Suggested text"), h("p.sugg", a.suggestion!.replacement!));
+    if (s === "ready") low.push(h("p.mono", "Suggested text"), h("p.sugg", null, ...passage(a.suggestion!.replacement!)));
     if (s === "ready" && a.suggestion!.gap) low.push(h("p.rv-hint", "The Agent left a gap where it had no fact to go on. The author fills it in."));
     if (s === "writing") low.push(h("p.rv-hint", "The Agent is writing the suggestion."));
     if (a.status !== "resolved") low.push(h("p.rv-hint", "Wrong reading? Tap another one."));
     else {
-      if (a.outcome === "made" && a.outcomeText) low.push(h("p.mono", "It now reads"), h("p.sugg", a.outcomeText));
+      if (a.outcome === "made" && a.outcomeText) low.push(h("p.mono", "It now reads"), h("p.sugg", null, ...passage(a.outcomeText)));
       low.push(h("p.rv-hint", ending(a)));
     }
   }
@@ -479,16 +477,6 @@ async function rebuild() {
 
 // ---- Selecting text ----
 
-/** The UTF-16 offset in the paper's text of a DOM point inside the text. */
-function offsetOf(node: Node, off: number): number | null {
-  const el = (node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement)?.closest<HTMLElement>("[data-start]");
-  if (!el) return null;
-  const r = document.createRange();
-  r.setStart(el, 0);
-  r.setEnd(node, off);
-  return Number(el.dataset.start) + r.toString().length;
-}
-
 function selected() {
   if (!signedIn || busy) return;
   const sel = getSelection();
@@ -496,13 +484,13 @@ function selected() {
   const r = sel.getRangeAt(0);
   const text = root.querySelector("[data-text]");
   if (!text || !text.contains(r.commonAncestorContainer)) return;
-  let s = offsetOf(r.startContainer, r.startOffset);
-  let e = offsetOf(r.endContainer, r.endOffset);
-  if (s == null || e == null) return;
+  const at = selection(r, text);
+  if (!at) return;
+  let { start: s, stop: e } = at;
   while (s < e && /\s/.test(P.body[s])) s++;
   while (e > s && /\s/.test(P.body[e - 1])) e--;
   if (e - s < 2) return;
-  pending = { start: s, stop: e };
+  pending = whole(nodes, s, e);
   active = "";
   error = "";
   sel.removeAllRanges();
@@ -512,6 +500,7 @@ function selected() {
 root.addEventListener("mouseup", () => setTimeout(selected));
 root.addEventListener("keyup", (e) => { if (e.shiftKey) selected(); });
 root.addEventListener("click", (e) => {
+  if ((e.target as Element).closest("a")) return;
   const m = (e.target as Element).closest<HTMLElement>("mark[data-ann]");
   if (m && m.dataset.ann && getSelection()?.isCollapsed) pick(m.dataset.ann);
 });

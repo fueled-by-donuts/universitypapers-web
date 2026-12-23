@@ -3,7 +3,9 @@
 // and approves. Undecided changes are kept (papersd Approve).
 
 import { api, paper, h, param, base, explain, ApiError, type Paper } from "./review-api";
-import { Offsets, blocks, section, preview, joined, made, needsDecision, doubt, tally, readerNames, segments, type Annotation, type Change } from "./review-core";
+import { Offsets, blocks, section, preview, joined, made, needsDecision, doubt, tally, readerNames, type Annotation, type Change } from "./review-core";
+import { parse, type MdNode } from "./review-markdown";
+import { build, passage } from "./review-text";
 
 interface Revision {
   id: string;
@@ -124,7 +126,7 @@ function changes() {
       }, text);
     const kids: (Node | false)[] = [
       h("div.top", h("span", `${c.seq}${sec ? ` · ${sec}` : ""} · ${from}`), h(`span.d.${d || "none"}` as "span", dLabel)),
-      h("p.diff", pre, c.old && h("del", c.old), c.old && c.new ? " " : "", c.new && h("ins", c.new), post),
+      h("p.diff", pre, c.old && h("del", null, ...passage(c.old)), c.old && c.new ? " " : "", c.new && h("ins", null, ...passage(c.new)), post),
       !!a?.suggestion?.noteFromAuthor && h("p.rv-hint", `↺ You sent the last one back: “${a.suggestion.noteFromAuthor}”${a.suggestion.replacement === a.suggestion.previous ? " The Agent returned the same text." : ""}`),
       d !== "drop" && d !== "request" && !!doubt(c) && h("p.doubt", doubt(c)),
       h("div.btns", btn("keep", "Keep"), btn("request", "Request a change"), btn("drop", "Drop")),
@@ -166,28 +168,26 @@ function previewPane() {
     pos += r.text.length;
   }
   const bs = blocks(text);
-  const touched = (b: (typeof bs)[number]) => {
-    const e = b.start + b.text.length;
-    return ins.some((i) => i.stop > b.start && i.start <= e) || sent.some((s) => s.pos >= b.start && s.pos <= e);
-  };
+  const nodes = parse(text);
+  const here = (n: MdNode, pos: number) => pos >= n.start && pos <= n.stop;
+  const touched = (n: MdNode) => ins.some((i) => i.stop > n.start && i.start <= n.stop) || sent.some((s) => here(n, s.pos));
   // Changes view: the touched blocks, each under the heading it sits in.
   const keep = new Set<number>();
-  bs.forEach((b, i) => {
-    if (!touched(b)) return;
+  nodes.forEach((n, i) => {
+    if (!touched(n)) return;
     keep.add(i);
-    for (let j = i - 1; j >= 0; j--) if (bs[j].kind === "h") { keep.add(j); break; }
+    for (let j = i - 1; j >= 0; j--) if (nodes[j].type === "heading") { keep.add(j); break; }
   });
-  const shown = full ? bs : bs.filter((_, i) => keep.has(i));
+  const shown = nodes.map((_, i) => i).filter((i) => full || keep.has(i));
+  const els = build(nodes, { spans: ins, deeper: 1, wrap: (_, t) => h("ins", null, t) });
   const sheet = h("div.rv-text");
-  for (const b of shown) {
-    const el = b.kind === "h" ? h(`h${Math.min(b.level + 1, 6)}` as "h2") : h("p");
-    const end = b.start + b.text.length;
-    for (const s of segments(b.start, end, ins)) {
-      const t = text.slice(s.start, s.stop);
-      el.append(s.id === undefined ? t : h("ins", t));
+  for (const i of shown) {
+    sheet.append(els[i]);
+    for (const s of sent.filter((x) => here(nodes[i], x.pos))) {
+      const mark = h("span.sent", `↺ Change ${s.seq} sent back`);
+      if (/^(P|H\d)$/.test(els[i].tagName)) els[i].append(" ", mark);
+      else sheet.append(h("p", mark));
     }
-    for (const s of sent.filter((x) => x.pos >= b.start && x.pos <= end)) el.append(" ", h("span.sent", `↺ Change ${s.seq} sent back`));
-    sheet.append(el);
   }
   const secs = [...new Set(ins.map((i) => section(bs, i.start)).filter(Boolean))];
   const range = secs.length ? ` · ${secs[0]}${secs.length > 1 ? `–${secs[secs.length - 1]}` : ""}` : "";

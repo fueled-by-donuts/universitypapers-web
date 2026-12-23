@@ -1,5 +1,6 @@
 ---
 import Papers from "../../layouts/Papers.astro";
+import "../../styles/review.css";
 ---
 
 <Papers
@@ -53,7 +54,7 @@ import Papers from "../../layouts/Papers.astro";
     .account .list { margin-top: 18px; }
     .account details > summary { list-style: none; cursor: pointer; }
     .account details > summary::-webkit-details-marker { display: none; }
-    .account .body { white-space: pre-wrap; font: 400 1.05rem/1.6 var(--serif); color: var(--body); max-width: 40em; padding-bottom: 24px; }
+    .account .body { margin: 0; padding: 20px 0 24px; }
     .account .draft { color: var(--ink); background: var(--orange); padding: 1px 6px; }
     .mine :global(h2) { font: 700 19px/24px var(--ui); margin: 36px 0 8px; }
     .mine :global(ol) { list-style: none; border-top: 2px solid var(--frame); }
@@ -72,6 +73,8 @@ import Papers from "../../layouts/Papers.astro";
 
   <script>
     import { home, exportPapers } from "../../papers/review-home";
+    import { parse } from "../../papers/review-markdown";
+    import { build } from "../../papers/review-text";
 
     // Sign-in with passkeys against papersd (universitypapers.ai/api). The
     // browser and the device do the cryptography; papersd keeps the public key.
@@ -206,10 +209,10 @@ import Papers from "../../layouts/Papers.astro";
       meta.append(state, ` · version ${r.version}${r.level ? ` · ${r.level}` : ""}`);
       const why = document.createElement("p");
       why.className = "why";
-      why.textContent = r.snippet;
+      why.textContent = r.snippet.replace(/(^|\s)#{1,6}\s+/g, "$1").replace(/\*\*|`/g, "");
       summary.append(h3, meta, why);
       const body = document.createElement("div");
-      body.className = "body";
+      body.className = "body rv-text";
       // Annotate it, or review its notes if it's yours.
       const open = document.createElement("a");
       open.className = "open";
@@ -220,7 +223,7 @@ import Papers from "../../layouts/Papers.astro";
         if (!details.open || body.textContent) return;
         body.textContent = "Loading…";
         try {
-          body.textContent = (await api(`papers/${r.paperId}`)).body;
+          body.replaceChildren(...build(parse((await api(`papers/${r.paperId}`)).body), { deeper: 2 }));
         } catch (err) {
           body.textContent = (err as Error).message;
         }
