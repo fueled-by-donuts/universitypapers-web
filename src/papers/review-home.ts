@@ -54,8 +54,8 @@ function row(p: Summary) {
     todo);
 }
 
-/** Fills root with the lists. Returns how many papers are the viewer's own. */
-export async function home(root: HTMLElement): Promise<number> {
+/** Fills root with the lists. Returns how many papers are the viewer's own, and how many things are listed. */
+export async function home(root: HTMLElement): Promise<{ own: number; all: number }> {
   const [papers, merges] = await Promise.all([
     api("papers").then((r) => r.papers as Summary[]),
     api("merges").then((r) => r.merges as Merge[]).catch(() => [] as Merge[]),
@@ -83,7 +83,7 @@ export async function home(root: HTMLElement): Promise<number> {
   section("Yours", papers.filter((p) => p.role === "owner"), "Nothing yet. Start with New paper.");
   section("Shared with you", papers.filter((p) => p.role !== "owner"));
   root.replaceChildren(...kids);
-  return papers.filter((p) => p.role === "owner").length;
+  return { own: papers.filter((p) => p.role === "owner").length, all: papers.length + merges.length };
 }
 
 /** Downloads every version of the viewer's own papers, as Markdown files in a zip. */
