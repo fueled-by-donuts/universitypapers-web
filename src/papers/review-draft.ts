@@ -30,6 +30,7 @@ let active = "";
 let pending: { start: number; stop: number } | null = null; // UTF-16
 let busy = "";
 let error = "";
+let typed = ""; // the note being written, kept when posting it fails
 let openRev: { id: string; created: number } | null = null; // the open revision on this version
 let sources = 0; // versions this paper was built from (lineage)
 
@@ -104,7 +105,7 @@ function edge(label: string, title: string, body: string) {
 
 function render() {
   const focus = document.activeElement?.id;
-  root.replaceChildren(head(), strip() ?? "", h("div.rv-body", sheet(), margin()));
+  root.replaceChildren(head(), strip() ?? "", h("div.rv-body", sheet(), signedIn ? margin() : ""));
   if (focus) document.getElementById(focus)?.focus();
 }
 
@@ -128,8 +129,10 @@ function head() {
   );
 }
 
-/** The owner's band: what is ready and the one thing to do next (R2, E1). */
+/** The band: the one thing to do next. For the owner, what is ready (R2, E1). */
 function strip() {
+  if (!signedIn) return h("div.rv-strip", h("p", "You need an account to leave notes."), h("a.rv-cta", { href: `${base}account/`, onclick: comeBack }, "Leave a note"));
+  if (!P.mine && !pending && !anns.length) return h("div.rv-strip", h("p", "Select any words in the text to leave a note."));
   if (!P.mine || !onLatest()) return null;
   const open = anns.filter((a) => here(a) && a.status !== "resolved");
   if (!open.length) return null;
@@ -183,11 +186,7 @@ function margin() {
   const openCount = list.filter((a) => a.status !== "resolved").length;
   const label = P.mine ? `Annotations on V${P.version} · ${openCount} open` : `Your notes on V${P.version} · ${list.length}`;
   const kids: (Node | null | false)[] = [];
-  if (!signedIn) {
-    kids.push(h("div.rv-edge", h("p.mono", "Annotate"), h("h2", "Sign in to annotate."),
-      h("p", "Notes are tied to your passkey, so the author knows who wrote them."),
-      h("p", h("a.rv-link", { href: `${base}account/`, onclick: comeBack }, "Sign in"))));
-  } else if (pending) {
+  if (pending) {
     kids.push(composer());
   } else {
     const a = anns.find((x) => x.id === active);
@@ -251,6 +250,8 @@ function composer() {
   const quote = P.body.slice(pending!.start, pending!.stop);
   const area = h("textarea", { id: "note", "aria-label": "Your note", placeholder: "What should change, or what's unclear?", rows: 4 });
   const post = h("button.rv-cta", { type: "button", disabled: !!busy, onclick: () => submit(area.value) }, busy === "post" ? "The Agent is reading it…" : "Post note");
+  area.value = typed;
+  area.addEventListener("input", () => (typed = area.value));
   area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(area.value); });
   queueMicrotask(() => area.focus());
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" },
@@ -298,9 +299,9 @@ function detail(a: Annotation) {
 
 // ---- Sharing and publishing ----
 
-/** Signing in from a shared link comes back to it. The token stays in this tab. */
+/** Signing in or up from a paper comes back to it. A link's token stays in this tab. */
 function comeBack() {
-  if (token) sessionStorage.setItem("after-sign-in", `${base}account/draft/#link=${token}`);
+  sessionStorage.setItem("after-sign-in", `${base}account/draft/${token ? `#link=${token}` : `?id=${id}`}`);
 }
 
 interface Sharing {
@@ -404,6 +405,7 @@ function pick(aid: string) {
 }
 
 function cancel() {
+  typed = "";
   pending = null;
   render();
 }
@@ -421,6 +423,7 @@ async function submit(note: string) {
     names = readerNames(anns);
     active = a.id;
     pending = null;
+    typed = "";
   } catch (err) {
     error = explain(err, "this draft");
   }
